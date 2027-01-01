@@ -1,0 +1,31 @@
+name: 功能建议 / Feature Request
+description: 为 RCleaner 提出新功能、清理规则或体验改进建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: rcleaner_version
+    attributes:
+      label: 当前使用的 RCleaner 版本
+      placeholder: 例如 v1.x.x
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: 痛点或使用场景
+      description: 你希望解决什么问题，或当前流程哪里不便？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述理想中的功能交互或行为，尽量考虑安全边界与回滚体验
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 其他补充（可选）
+      description: 相关工具参考、兼容范围或额外注意事项

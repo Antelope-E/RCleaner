@@ -1,0 +1,84 @@
+name: 问题反馈 / Bug Report
+description: 报告 RCleaner 的功能异常、扫描偏差或界面问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢提交问题反馈！请尽量提供准确的环境信息与复现步骤，切勿在附件或日志中包含个人隐私路径、账号信息或密钥。
+  - type: input
+    id: rcleaner_version
+    attributes:
+      label: RCleaner 版本
+      description: 可在「设置与关于」页面查看当前版本
+      placeholder: 例如 v1.x.x
+    validations:
+      required: true
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows 版本与架构
+      description: 可通过 Win+R 运行 winver 查看
+      placeholder: 例如 Windows 11 24H2 (26100.x) 64 位
+    validations:
+      required: true
+  - type: dropdown
+    id: run_mode
+    attributes:
+      label: 运行模式与权限
+      options:
+        - 便携版 / 普通权限
+        - 便携版 / 管理员权限
+        - 源码构建运行
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块
+      options:
+        - 一键体检
+        - 自定义清理（系统/浏览器/AI/社交/注册表）
+        - 性能优化
+        - 内存清理
+        - 启动项管理
+        - 磁盘空间分析
+        - 重复文件查找
+        - 卸载程序与残留扫描
+        - 右键菜单
+        - 软件更新
+        - 系统瘦身与备份管理
+        - 设置与关于
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 简洁描述实际发生的情况
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 RCleaner 并进入...
+        2. 点击...
+        3. 观察到...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+      description: 描述你期望软件呈现的行为
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息（可选）
+      description: 报错提示、截图或脱敏后的相关环境说明

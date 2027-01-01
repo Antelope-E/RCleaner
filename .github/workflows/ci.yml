@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install UI dependencies
+        run: npm --prefix ui ci
+
+      - name: Type-check UI
+        run: npx --prefix ui tsc --noEmit -p ui/tsconfig.json
+
+      - name: Build UI
+        run: npm --prefix ui run build
+
+      - name: Run cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run cargo test
+        run: cargo test --workspace
+
+      - name: Static compliance checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          if (Test-Path '.cargo/config.toml') {
+            throw 'Forbidden .cargo/config.toml must not be committed.'
+          }
+
+          $cargoToml = Get-Content -Raw -Encoding UTF8 'Cargo.toml'
+          if ($cargoToml -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+            throw 'Failed to read workspace version from Cargo.toml.'
+          }
+          $cargoVersion = $Matches[1]
+          $tauriVersion = (Get-Content -Raw -Encoding UTF8 'src-tauri/tauri.conf.json' | ConvertFrom-Json).version
+          $uiVersion = (Get-Content -Raw -Encoding UTF8 'ui/package.json' | ConvertFrom-Json).version
+
+          if ($cargoVersion -ne $tauriVersion -or $cargoVersion -ne $uiVersion) {
+            throw "Version mismatch: Cargo.toml=$cargoVersion, tauri.conf.json=$tauriVersion, ui/package.json=$uiVersion"
+          }
+          Write-Host "Version check passed: $cargoVersion"
+
+          $forbiddenAddr = 'wi' + 'sp@local'
+          $hits = git --no-pager grep -n -F $forbiddenAddr -- . 2>$null
+          $grepExit = $LASTEXITCODE
+          if ($grepExit -eq 0) {
+            throw "Forbidden placeholder address found:`n$hits"
+          } elseif ($grepExit -eq 1) {
+            $global:LASTEXITCODE = 0
+          } else {
+            throw "git grep failed with exit code $grepExit"
+          }
+          Write-Host 'Compliance checks passed.'
+          exit 0

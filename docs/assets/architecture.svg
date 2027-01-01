@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 568" width="1120" height="568" role="img" aria-labelledby="rc-arch-title rc-arch-desc">
+  <title id="rc-arch-title">RCleaner Three-Layer Architecture</title>
+  <desc id="rc-arch-desc">Architecture diagram showing Desktop UI (React 19 + TypeScript + Tailwind v4), Tauri v2 Host (90 Typed IPC Commands and 8 Minimal Capabilities), and rcleaner_core (Pure Rust + Win32 Native).</desc>
+
+  <defs>
+    <style>
+      .font { font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif; }
+      .mono { font-family: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace; }
+      .title { font-size: 20px; font-weight: 700; fill: #0E1716; letter-spacing: -0.3px; }
+      .subtitle { font-size: 12px; font-weight: 400; fill: #485654; }
+      .layer-title { font-size: 14px; font-weight: 700; fill: #0F766E; }
+      .layer-meta { font-size: 11.5px; font-weight: 500; fill: #485654; }
+      .card-title { font-size: 12px; font-weight: 600; fill: #0E1716; }
+      .card-sub { font-size: 10.5px; font-weight: 400; fill: #485654; }
+      .arrow-label { font-size: 11px; font-weight: 600; fill: #0F766E; }
+      .pill-text { font-size: 10.5px; font-weight: 600; fill: #0F766E; }
+      .footer-text { font-size: 11px; font-weight: 400; fill: #485654; }
+      .footer-strong { font-size: 11px; font-weight: 600; fill: #0E1716; }
+    </style>
+    <marker id="arrow-teal-down" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 2 L 5 8 L 9 2" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-teal-up" viewBox="0 0 10 10" refX="5" refY="2" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 8 L 5 2 L 9 8" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFA"/>
+      <stop offset="100%" stop-color="#EFF5F4"/>
+    </linearGradient>
+    <filter id="soft-shadow" x="-2%" y="-4%" width="104%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0E1716" flood-opacity="0.05"/>
+    </filter>
+  </defs>
+
+  <!-- Outer Canvas (bright high-contrast card suitable for light and dark README backgrounds) -->
+  <rect x="0.75" y="0.75" width="1118.5" height="566.5" rx="16" fill="url(#bg-grad)" stroke="#CBD5E1" stroke-width="1.5"/>
+
+  <!-- Subtle Header Strip -->
+  <text x="36" y="40" class="font title">RCleaner Architecture</text>
+  <text x="252" y="39" class="font subtitle">Offline-first Windows 10 / 11 desktop architecture · Pure Rust core + Tauri v2 host + React 19 UI</text>
+  <rect x="938" y="21" width="146" height="26" rx="13" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="1011" y="38" text-anchor="middle" class="font pill-text">v1.0.0 · GPL-3.0-only</text>
+
+  <!-- Thin Divider -->
+  <line x1="36" y1="58" x2="1084" y2="58" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- ==================== LAYER 1: DESKTOP UI ==================== -->
+  <g filter="url(#soft-shadow)">
+    <rect x="36" y="74" width="1048" height="116" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  </g>
+  <rect x="36" y="74" width="6" height="116" rx="3" fill="#0F766E"/>
+  <text x="58" y="100" class="font layer-title">Desktop UI</text>
+  <text x="148" y="100" class="font layer-meta">React 19 · TypeScript · Tailwind CSS v4 · Mineral Teal Light / Dark</text>
+  <rect x="888" y="84" width="176" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="976" y="99" text-anchor="middle" class="font pill-text">Mock Fallback Preview Mode</text>
+
+  <!-- UI Module Cards (4) -->
+  <rect x="58" y="116" width="242" height="58" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="74" y="139" class="font card-title">体检与清理</text>
+  <text x="74" y="157" class="font card-sub">Health Check · 36 Rules · Dry-Run</text>
+
+  <rect x="314" y="116" width="242" height="58" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="330" y="139" class="font card-title">空间与健康</text>
+  <text x="330" y="157" class="font card-sub">$MFT Tree · Snapshots · S.M.A.R.T.</text>
+
+  <rect x="570" y="116" width="242" height="58" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="586" y="139" class="font card-title">性能与启动</text>
+  <text x="586" y="157" class="font card-sub">Optimizer · Memory &amp; Hotkey · Startup</text>
+
+  <rect x="826" y="116" width="238" height="58" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="842" y="139" class="font card-title">软件与系统</text>
+  <text x="842" y="157" class="font card-sub">Uninstaller · Context Menu · WinGet</text>
+
+  <!-- ==================== CONNECTOR 1: UI <-> HOST ==================== -->
+  <line x1="432" y1="194" x2="432" y2="230" stroke="#0F766E" stroke-width="1.8" marker-start="url(#arrow-teal-up)" marker-end="url(#arrow-teal-down)"/>
+  <line x1="688" y1="194" x2="688" y2="230" stroke="#0F766E" stroke-width="1.8" marker-start="url(#arrow-teal-up)" marker-end="url(#arrow-teal-down)"/>
+  <rect x="448" y="199" width="224" height="24" rx="12" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <text x="560" y="215" text-anchor="middle" class="mono arrow-label">invoke() / events · Typed IPC</text>
+
+  <!-- ==================== LAYER 2: TAURI V2 HOST ==================== -->
+  <g filter="url(#soft-shadow)">
+    <rect x="36" y="234" width="1048" height="118" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  </g>
+  <rect x="36" y="234" width="6" height="118" rx="3" fill="#0F766E"/>
+  <text x="58" y="260" class="font layer-title">Tauri v2 Host</text>
+  <text x="166" y="260" class="font layer-meta">90 Typed IPC Commands · 8 Minimal Capabilities · Strict CSP &amp; Prototype Freeze</text>
+  <rect x="854" y="244" width="210" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="959" y="259" text-anchor="middle" class="font pill-text">Single-Instance · Optional Skip-UAC</text>
+
+  <!-- Host Module Cards (4) -->
+  <rect x="58" y="276" width="242" height="60" rx="8" fill="#F8FAFA" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="74" y="299" class="font card-title">Dual-Lane Concurrency</text>
+  <text x="74" y="317" class="font card-sub">disk_io / pkg_ops · CancelToken RAII</text>
+  <text x="74" y="329" class="font card-sub">Session Allowlist &amp; Tree Cache</text>
+
+  <rect x="314" y="276" width="242" height="60" rx="8" fill="#F8FAFA" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="330" y="299" class="font card-title">Progress, Tray &amp; Memory</text>
+  <text x="330" y="317" class="font card-sub">60ms Throttled Emitter · System Tray</text>
+  <text x="330" y="329" class="font card-sub">In-Process Auto-Clean &amp; Ctrl+F1</text>
+
+  <rect x="570" y="276" width="242" height="60" rx="8" fill="#F8FAFA" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="586" y="299" class="font card-title">Privilege &amp; Window Host</text>
+  <text x="586" y="317" class="font card-sub">Single-Instance Mutex · First-Frame Sync</text>
+  <text x="586" y="329" class="font card-sub">On-Demand Skip-UAC (User SID ACL)</text>
+
+  <rect x="826" y="276" width="238" height="60" rx="8" fill="#F8FAFA" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="842" y="299" class="font card-title">Prefs &amp; Release Check</text>
+  <text x="842" y="317" class="font card-sub">24h Throttled Read-Only winhttp.dll</text>
+  <text x="842" y="329" class="font card-sub">GitHub Release URL Allowlist</text>
+
+  <!-- ==================== CONNECTOR 2: HOST <-> CORE ==================== -->
+  <line x1="432" y1="356" x2="432" y2="392" stroke="#0F766E" stroke-width="1.8" marker-start="url(#arrow-teal-up)" marker-end="url(#arrow-teal-down)"/>
+  <line x1="688" y1="356" x2="688" y2="392" stroke="#0F766E" stroke-width="1.8" marker-start="url(#arrow-teal-up)" marker-end="url(#arrow-teal-down)"/>
+  <rect x="448" y="361" width="224" height="24" rx="12" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <text x="560" y="377" text-anchor="middle" class="mono arrow-label">spawn_blocking · CoreResult&lt;T&gt;</text>
+
+  <!-- ==================== LAYER 3: rcleaner_core ==================== -->
+  <g filter="url(#soft-shadow)">
+    <rect x="36" y="396" width="1048" height="122" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  </g>
+  <rect x="36" y="396" width="6" height="122" rx="3" fill="#0F766E"/>
+  <text x="58" y="422" class="font layer-title">rcleaner_core</text>
+  <text x="166" y="422" class="font layer-meta">Pure Rust + Win32 Native · Zero Background Services · Atomic Persistence</text>
+  <rect x="862" y="406" width="202" height="22" rx="11" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="963" y="421" text-anchor="middle" class="font pill-text">No Ads · No Account · No Telemetry</text>
+
+  <!-- Core Module Cards (5) -->
+  <rect x="58" y="438" width="191" height="64" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="72" y="460" class="font card-title">Safety &amp; Rules</text>
+  <text x="72" y="478" class="font card-sub">36 Rules · Recycle Bin</text>
+  <text x="72" y="492" class="font card-sub">Reparse / Cloud / WU Guard</text>
+
+  <rect x="261" y="438" width="191" height="64" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="275" y="460" class="font card-title">NTFS $MFT &amp; BLAKE3</text>
+  <text x="275" y="478" class="font card-sub">Fast Walk &amp; Diff Snapshots</text>
+  <text x="275" y="492" class="font card-sub">Duplicates Keep-One Guard</text>
+
+  <rect x="464" y="438" width="191" height="64" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="478" y="460" class="font card-title">NVMe &amp; SATA S.M.A.R.T.</text>
+  <text x="478" y="478" class="font card-sub">Read-Only Win32 IOCTL</text>
+  <text x="478" y="492" class="font card-sub">TBW &amp; 30-min Delta Ledger</text>
+
+  <rect x="667" y="438" width="191" height="64" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="681" y="460" class="font card-title">Uninstaller &amp; Menu</text>
+  <text x="681" y="478" class="font card-sub">Deep Leftover Scan</text>
+  <text x="681" y="492" class="font card-sub">Win11 Classic &amp; CLSID Block</text>
+
+  <rect x="870" y="438" width="194" height="64" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="884" y="460" class="font card-title">DISM · WinGet · Storage</text>
+  <text x="884" y="478" class="font card-sub">WinSxS / Driver / Hibernation</text>
+  <text x="884" y="492" class="font card-sub">UTF-16LE .reg &amp; Dual Storage</text>
+
+  <!-- Footer Storage & Privacy Bar -->
+  <rect x="36" y="530" width="1048" height="26" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="560" y="547" text-anchor="middle" class="font footer-text">
+    <tspan class="footer-strong">Storage:</tspan> Standard <tspan class="mono">%LOCALAPPDATA%\RCleaner</tspan> · Portable <tspan class="mono">&lt;exe_dir&gt;\data</tspan> (via <tspan class="mono">RCleaner.portable.json</tspan> or <tspan class="mono">.portable</tspan>)   |   <tspan class="footer-strong">Network:</tspan> 24h GitHub release check (opt-out) · Manual WinGet only
+  </text>
+</svg>

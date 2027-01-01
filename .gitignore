@@ -1,0 +1,53 @@
+# Build outputs & dependencies
+target/
+ui/node_modules/
+ui/dist/
+ui/.vite/
+node_modules/
+dist/
+
+# Tauri & tooling generated files
+gen/schemas/
+src-tauri/gen/schemas/
+__pycache__/
+.venv/
+.kotlin/
+jniLibs/
+
+# Binaries, installers & debug symbols
+*.so
+*.apk
+*.exe
+*.msi
+*.nsis
+*.pdb
+
+# Local config, secrets & environment files
+.cargo/config.toml
+keystore.properties
+local.properties
+.env
+.env.*
+
+# Certificates & private keys
+*.pfx
+*.p12
+*.pem
+*.key
+*.crt
+*.jks
+*.keystore
+
+# Logs, backups, registry exports & temp artifacts
+*.log
+*.bak
+*.reg
+*.tmp
+icon_master.png
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

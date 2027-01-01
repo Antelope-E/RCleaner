@@ -1,0 +1,528 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  /* Light Theme: Mineral Teal Light (Scheme A, zero AI blue) */
+  :root {
+    --bg-sidebar: #F2F4F4;
+    --bg-canvas: #F8FAFA;
+    --bg-card: #FFFFFF;
+    --bg-subtle: #EFF3F3;
+    --bg-hover: #E6EDED;
+    --bg-active: #E0F2F1;
+    --row-hover: rgba(15, 42, 40, 0.035);
+    --border: rgba(15, 42, 40, 0.12);
+    --border-subtle: rgba(15, 42, 40, 0.08);
+    --border-strong: rgba(15, 42, 40, 0.16);
+    --shadow-card: 0 1px 2px rgba(15, 42, 40, 0.03), 0 4px 12px rgba(15, 42, 40, 0.025);
+    --text-primary: #0E1716;
+    --text-secondary: #485654;
+    --text-muted: #5F6E6C;
+    --accent: #0F766E;
+    --accent-soft: #E0F2F1;
+    --accent-soft-border: rgba(15, 118, 110, 0.22);
+    --accent-text: #0F766E;
+    --btn-primary-bg: #0F766E;
+    --btn-primary-fg: #FFFFFF;
+    --btn-primary-hover: #115E59;
+    --btn-warn-bg: #B45309;
+    --btn-warn-hover: #92400E;
+    --btn-danger-bg: #DC2626;
+    --btn-danger-hover: #B91C1C;
+    --close-hover-bg: rgba(220, 38, 38, 0.14);
+    --close-hover-fg: #DC2626;
+    --toggle-on: #0F766E;
+    --switch-thumb: #FFFFFF;
+    --check-fg: #FFFFFF;
+    --dot-safe: #0F766E;
+    --dot-info: #485654;
+    --dot-warn: #D97706;
+    --dot-danger: #DC2626;
+    --dot-neutral: #5F6E6C;
+    --badge-safe-bg: #E0F2F1;
+    --badge-safe-fg: #0F766E;
+    --badge-safe-border: rgba(15, 118, 110, 0.22);
+    --badge-info-bg: #EFF3F3;
+    --badge-info-fg: #263533;
+    --badge-info-border: rgba(15, 42, 40, 0.12);
+    --badge-warn-bg: rgba(217, 119, 6, 0.09);
+    --badge-warn-fg: #B45309;
+    --badge-warn-border: rgba(217, 119, 6, 0.22);
+    --badge-danger-bg: rgba(220, 38, 38, 0.08);
+    --badge-danger-fg: #B91C1C;
+    --badge-danger-border: rgba(220, 38, 38, 0.20);
+    --modal-backdrop: rgba(8, 22, 20, 0.36);
+    --scrollbar-thumb: rgba(15, 42, 40, 0.16);
+    --scrollbar-thumb-hover: rgba(15, 42, 40, 0.28);
+    --bar-standby: rgba(217, 119, 6, 0.34);
+    color-scheme: light;
+  }
+
+  /* Dark Theme: Mineral Teal Dark (Scheme A, deep mineral slate + luminous teal) */
+  .dark {
+    --bg-sidebar: #101313;
+    --bg-canvas: #141818;
+    --bg-card: #1B2020;
+    --bg-subtle: #232A2A;
+    --bg-hover: #2A3333;
+    --bg-active: rgba(20, 184, 166, 0.14);
+    --row-hover: rgba(255, 255, 255, 0.045);
+    --border: rgba(255, 255, 255, 0.13);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 4px 16px rgba(0, 0, 0, 0.28);
+    --text-primary: #ECF2F1;
+    --text-secondary: #9FB0AE;
+    --text-muted: #94A7A4;
+    --accent: #14B8A6;
+    --accent-soft: rgba(20, 184, 166, 0.14);
+    --accent-soft-border: rgba(20, 184, 166, 0.28);
+    --accent-text: #2DD4BF;
+    --btn-primary-bg: #14B8A6;
+    --btn-primary-fg: #081C1A;
+    --btn-primary-hover: #2DD4BF;
+    --btn-warn-bg: #B45309;
+    --btn-warn-hover: #92400E;
+    --btn-danger-bg: #DC2626;
+    --btn-danger-hover: #B91C1C;
+    --close-hover-bg: rgba(239, 68, 68, 0.22);
+    --close-hover-fg: #FCA5A5;
+    --toggle-on: #14B8A6;
+    --switch-thumb: #FFFFFF;
+    --check-fg: #081C1A;
+    --dot-safe: #14B8A6;
+    --dot-info: #9FB0AE;
+    --dot-warn: #FBBF24;
+    --dot-danger: #F87171;
+    --dot-neutral: #889B98;
+    --badge-safe-bg: rgba(20, 184, 166, 0.14);
+    --badge-safe-fg: #2DD4BF;
+    --badge-safe-border: rgba(20, 184, 166, 0.28);
+    --badge-info-bg: #232A2A;
+    --badge-info-fg: #DCE6E5;
+    --badge-info-border: rgba(255, 255, 255, 0.12);
+    --badge-warn-bg: rgba(245, 158, 11, 0.12);
+    --badge-warn-fg: #FBBF24;
+    --badge-warn-border: rgba(251, 191, 36, 0.22);
+    --badge-danger-bg: rgba(239, 68, 68, 0.12);
+    --badge-danger-fg: #F87171;
+    --badge-danger-border: rgba(248, 113, 113, 0.22);
+    --modal-backdrop: rgba(0, 0, 0, 0.58);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
+    --bar-standby: rgba(251, 191, 36, 0.36);
+    color-scheme: dark;
+  }
+
+  /* Fix Tailwind v4 default border-color falling back to currentColor */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border-subtle);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI", "PingFang SC", ui-monospace, monospace;
+  }
+
+  select,
+  input[type="text"],
+  input[type="number"],
+  input[type="search"] {
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    color: var(--text-primary);
+  }
+
+  /* Mineral Teal checkboxes (no browser-default AI blue) */
+  input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: var(--bg-card);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 4px;
+    display: inline-grid;
+    place-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+
+  input[type="checkbox"]::before {
+    content: "";
+    width: 0.56em;
+    height: 0.32em;
+    border-left: 1.8px solid var(--check-fg);
+    border-bottom: 1.8px solid var(--check-fg);
+    transform: translateY(-0.08em) rotate(-45deg) scale(0);
+    transition: transform 90ms ease;
+  }
+
+  input[type="checkbox"]:checked {
+    background-color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  input[type="checkbox"]:checked::before {
+    transform: translateY(-0.08em) rotate(-45deg) scale(1);
+  }
+
+  input[type="checkbox"]:indeterminate {
+    background-color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  input[type="checkbox"]:indeterminate::before {
+    width: 0.56em;
+    height: 0;
+    border-left: none;
+    border-bottom: 2px solid var(--check-fg);
+    transform: none;
+  }
+
+  input[type="checkbox"].rc-check-warn:checked,
+  input[type="checkbox"].rc-check-warn:indeterminate {
+    background-color: var(--btn-warn-bg);
+    border-color: var(--btn-warn-bg);
+  }
+
+  input[type="checkbox"].rc-check-warn:checked::before,
+  input[type="checkbox"].rc-check-warn:indeterminate::before {
+    border-color: #FFFFFF;
+  }
+
+  input[type="checkbox"].rc-check-danger:checked,
+  input[type="checkbox"].rc-check-danger:indeterminate {
+    background-color: var(--btn-danger-bg);
+    border-color: var(--btn-danger-bg);
+  }
+
+  input[type="checkbox"].rc-check-danger:checked::before,
+  input[type="checkbox"].rc-check-danger:indeterminate::before {
+    border-color: #FFFFFF;
+  }
+
+  /* Mineral Teal radios (no browser-default AI blue) */
+  input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: var(--bg-card);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 9999px;
+    display: inline-grid;
+    place-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 120ms ease;
+  }
+
+  input[type="radio"]::before {
+    content: "";
+    width: 0.48em;
+    height: 0.48em;
+    border-radius: 9999px;
+    background-color: var(--accent);
+    transform: scale(0);
+    transition: transform 90ms ease;
+  }
+
+  input[type="radio"]:checked {
+    border-color: var(--accent);
+  }
+
+  input[type="radio"]:checked::before {
+    transform: scale(1);
+  }
+
+  select:disabled,
+  input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  select option {
+    background-color: var(--bg-card);
+    color: var(--text-primary);
+  }
+
+  input::placeholder {
+    color: var(--text-muted);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+}
+
+/* Neutral dual-theme scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+@keyframes rc-indeterminate {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.35);
+  }
+}
+
+@layer components {
+  /* Global tabular numeric discipline */
+  .rc-num,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Surface primitives */
+  .rc-sidebar {
+    background-color: var(--bg-sidebar);
+    border-right: 1px solid var(--border-subtle);
+  }
+
+  .rc-titlebar {
+    background-color: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .rc-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    box-shadow: var(--shadow-card);
+  }
+
+  .rc-card-subtle {
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+  }
+
+  .rc-divider,
+  .rc-divider.divide-y > :not(:last-child) {
+    border-color: var(--border-subtle);
+  }
+
+  .rc-row-hover {
+    transition: background-color 120ms ease;
+  }
+
+  .rc-row-hover:hover {
+    background-color: var(--row-hover);
+  }
+
+  .rc-input {
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    color: var(--text-primary);
+    border-radius: 7px;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .rc-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background-color: var(--bg-card);
+  }
+
+  .rc-btn-primary {
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    border-radius: 7px;
+    font-weight: 500;
+    transition: background-color 140ms ease, opacity 140ms ease, transform 90ms ease;
+  }
+
+  .rc-btn-primary:hover:not(:disabled) {
+    background-color: var(--btn-primary-hover);
+  }
+
+  .rc-btn-primary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .rc-btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .rc-btn-warn {
+    background-color: var(--btn-warn-bg);
+    color: #ffffff;
+    border-radius: 7px;
+    font-weight: 500;
+    transition: background-color 140ms ease, opacity 140ms ease, transform 90ms ease;
+  }
+
+  .rc-btn-warn:hover:not(:disabled) {
+    background-color: var(--btn-warn-hover);
+  }
+
+  .rc-btn-warn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .rc-btn-danger {
+    background-color: var(--btn-danger-bg);
+    color: #ffffff;
+    border-radius: 7px;
+    font-weight: 500;
+    transition: background-color 140ms ease, opacity 140ms ease, transform 90ms ease;
+  }
+
+  .rc-btn-danger:hover:not(:disabled) {
+    background-color: var(--btn-danger-hover);
+  }
+
+  .rc-btn-danger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .rc-btn-secondary {
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    border-radius: 7px;
+    font-weight: 500;
+    transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  }
+
+  .rc-btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  .rc-btn-secondary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .rc-ghost-btn {
+    background-color: transparent;
+    color: var(--text-secondary);
+    border-radius: 7px;
+    font-weight: 500;
+    transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+  }
+
+  .rc-ghost-btn:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .rc-ghost-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Open-canvas hairline banners */
+  .rc-banner-safe {
+    background-color: var(--badge-safe-bg);
+    color: var(--badge-safe-fg);
+    border: 1px solid var(--badge-safe-border);
+    border-radius: 8px;
+  }
+
+  .rc-banner-info {
+    background-color: var(--badge-info-bg);
+    color: var(--badge-info-fg);
+    border: 1px solid var(--badge-info-border);
+    border-radius: 8px;
+  }
+
+  .rc-banner-warn {
+    background-color: var(--badge-warn-bg);
+    color: var(--badge-warn-fg);
+    border: 1px solid var(--badge-warn-border);
+    border-radius: 8px;
+  }
+
+  .rc-banner-danger {
+    background-color: var(--badge-danger-bg);
+    color: var(--badge-danger-fg);
+    border: 1px solid var(--badge-danger-border);
+    border-radius: 8px;
+  }
+
+  /* Neutral surface helper (used by app icon placeholders and path chips) */
+  .rc-badge-info {
+    background-color: var(--badge-info-bg);
+    color: var(--badge-info-fg);
+  }
+
+  /* Flat solid-opacity modal backdrop */
+  .rc-backdrop {
+    background-color: var(--modal-backdrop);
+  }
+
+  /* GPU-composited scaleX progress / share bars */
+  .rc-bar-track {
+    overflow: hidden;
+    border-radius: 9999px;
+    background-color: var(--bg-hover);
+  }
+
+  .rc-bar-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 9999px;
+    transform-origin: left center;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .rc-progress-indeterminate {
+    height: 100%;
+    width: 100%;
+    transform-origin: left center;
+    animation: rc-indeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+}

@@ -211,3 +211,8 @@ The compiled executable is placed under `target\release\`.
 ## Disclaimer
 
 RCleaner is provided "AS IS" without warranty of any kind, express or implied. Although it includes Recycle Bin deletion, dry-run previews, automatic `.reg` backups, path validation, and sensitive-data locks, please review selected items carefully and back up important data before running cleanup, registry changes, driver removal, or leftover deletion.
+---
+
+## Community & Acknowledgments
+
+- Thanks to the **[LINUX DO](https://linux.do/)** community for discussion and testing feedback on this project.

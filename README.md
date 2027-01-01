@@ -216,4 +216,4 @@ RCleaner 按“原样（AS IS）”提供，不附带任何明示或暗示的担
 
 ## 社区与致谢
 
-- 感谢 **[LINUX DO](https://linux.do/)** 社区对本项目的讨论、测试反馈与同行评审。
+- 感谢 **[LINUX DO](https://linux.do/)** 社区对本项目的讨论、测试与反馈。

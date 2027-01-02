@@ -328,7 +328,7 @@ pub fn inspect_chromium_profile(
         match manifest_path {
             Some(ref mpath) if has_parent_traversal(mpath) => {
                 manifest_missing = true;
-                warnings.push("manifest path contains disallowed traversal".to_string());
+                warnings.push("扩展配置路径包含不支持的上级目录跳转".to_string());
             }
             Some(ref mpath) if mpath.is_file() => match read_json_lenient_capped(mpath, MAX_MANIFEST_JSON_BYTES) {
                 Ok(manifest) => {
@@ -360,12 +360,12 @@ pub fn inspect_chromium_profile(
                 }
                 Err(err) => {
                     manifest_missing = true;
-                    warnings.push(format!("failed to parse manifest.json: {err}"));
+                    warnings.push(err.to_string());
                 }
             },
             _ => {
                 manifest_missing = true;
-                warnings.push("manifest.json missing".to_string());
+                warnings.push("缺少扩展配置文件".to_string());
             }
         }
 
@@ -413,36 +413,34 @@ fn read_json_lenient_capped(path: &Path, max_bytes: u64) -> CoreResult<Value> {
     if has_parent_traversal(path) {
         return Err(crate::error::CoreError::UnsafePath {
             path: path.to_string_lossy().into_owned(),
-            reason: "disallowed parent directory traversal in browser metadata path".to_string(),
+            reason: "浏览器数据路径包含不支持的上级目录跳转".to_string(),
         });
     }
     if crate::safety::has_disallowed_reparse_in_ancestor_chain(path).unwrap_or(true) {
         return Err(crate::error::CoreError::ProtectedTarget {
             target: path.to_string_lossy().into_owned(),
-            reason: "browser metadata path or ancestor is a reparse point".to_string(),
+            reason: "浏览器数据路径包含快捷链接或特殊系统映射，已拒绝读取".to_string(),
         });
     }
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() {
         return Err(crate::error::CoreError::ProtectedTarget {
             target: path.to_string_lossy().into_owned(),
-            reason: "browser metadata path is a symbolic link".to_string(),
+            reason: "浏览器数据路径包含快捷链接或特殊系统映射，已拒绝读取".to_string(),
         });
     }
     if meta.len() > max_bytes {
-        return Err(crate::error::CoreError::Other(format!(
-            "JSON metadata exceeds {max_bytes} byte safety limit ({} bytes)",
-            meta.len()
-        )));
+        return Err(crate::error::CoreError::Other(
+            "浏览器配置文件体积超出安全限制，已跳过".to_string(),
+        ));
     }
     let file = fs::File::open(path)?;
     let mut buf = Vec::new();
     file.take(max_bytes.saturating_add(1)).read_to_end(&mut buf)?;
     if buf.len() as u64 > max_bytes {
-        return Err(crate::error::CoreError::Other(format!(
-            "JSON metadata exceeds {max_bytes} byte safety limit ({} bytes)",
-            buf.len()
-        )));
+        return Err(crate::error::CoreError::Other(
+            "浏览器配置文件体积超出安全限制，已跳过".to_string(),
+        ));
     }
     let text = String::from_utf8(buf).map_err(|e| {
         crate::error::CoreError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e))
@@ -782,7 +780,7 @@ mod tests {
         assert!(huge
             .warning
             .as_deref()
-            .is_some_and(|w| w.contains("safety limit")));
+            .is_some_and(|w| w.contains("安全限制")));
     }
 
     #[test]
@@ -836,7 +834,7 @@ mod tests {
         assert!(read_json_lenient_capped(&oversized_pref, 4)
             .unwrap_err()
             .to_string()
-            .contains("safety limit"));
+            .contains("安全限制"));
 
         let mock = MockBrowserProcessInspector {
             process_names: vec![

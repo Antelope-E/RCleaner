@@ -320,7 +320,7 @@ fn format_winhttp_error(prefix: &str, code: u32) -> String {
         12007 => format!("{prefix}（无法解析服务器地址）"),
         12029 => format!("{prefix}（无法建立连接，请检查网络或代理）"),
         12015 | 12156 => format!("{prefix}（代理需要身份验证）"),
-        _ if code != 0 => format!("{prefix}（错误码 {code}）"),
+        _ if code != 0 => format!("{prefix}，请检查网络后重试"),
         _ => prefix.to_string(),
     }
 }
@@ -391,10 +391,7 @@ fn send_once_with_access_type(
     };
     if sent == 0 {
         let code = unsafe { GetLastError() };
-        return Err((
-            format_winhttp_error("无法访问更新接口，请检查网络或代理", code),
-            code,
-        ));
+        return Err((format_winhttp_error("无法连接更新服务", code), code));
     }
 
     if unsafe { WinHttpReceiveResponse(req_guard.0, null_mut()) } == 0 {
@@ -570,13 +567,13 @@ pub(crate) fn evaluate_release_response(
     }
 
     if status_code == 403 {
-        return make_err("更新接口触发访问频率限制（403），请稍后再试".to_string());
+        return make_err("当前访问较频繁，请稍后再试".to_string());
     }
     if status_code == 407 {
-        return make_err("当前网络代理需要身份验证（407），请检查代理设置".to_string());
+        return make_err("当前网络代理需要身份验证，请检查代理设置".to_string());
     }
     if status_code != 200 {
-        return make_err(format!("更新服务返回状态码 {status_code}，请稍后再试"));
+        return make_err("更新服务暂时不可用，请稍后再试".to_string());
     }
 
     let dto: GithubLatestReleaseDto = match serde_json::from_slice(body) {

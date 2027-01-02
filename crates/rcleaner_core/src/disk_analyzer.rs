@@ -403,7 +403,7 @@ impl DiskTreeSession {
             tree_path_key(Path::new(dir_path))
         };
         let cur = self.nodes.get(&target_key).ok_or_else(|| {
-            CoreError::NotFound(format!("directory '{dir_path}' is not in this disk scan tree"))
+            CoreError::NotFound("该目录不在当前扫描结果中".to_string())
         })?;
 
         let parent_path = if target_key == self.root_key {
@@ -673,7 +673,7 @@ pub fn classify_top_file_entry(
                     category,
                     risk_tier,
                     false,
-                    Some("符号链接或重解析点".to_string()),
+                    Some("快捷链接或特殊系统映射".to_string()),
                 );
             }
             #[cfg(windows)]
@@ -681,7 +681,7 @@ pub fn classify_top_file_entry(
                 use std::os::windows::fs::MetadataExt;
                 let attrs = meta.file_attributes();
                 if (attrs & NTFS_CLOUD_ATTR_MASK) != 0 {
-                    return (category, risk_tier, false, Some("仅联机云文件".to_string()));
+                    return (category, risk_tier, false, Some("云端未下载文件".to_string()));
                 }
             }
             if has_disallowed_reparse_in_ancestor_chain(path).unwrap_or(true) {
@@ -689,7 +689,7 @@ pub fn classify_top_file_entry(
                     category,
                     risk_tier,
                     false,
-                    Some("符号链接或重解析点".to_string()),
+                    Some("快捷链接或特殊系统映射".to_string()),
                 );
             }
         }
@@ -1852,13 +1852,26 @@ fn classify_mft_fallback_kind(root: &Path, err: &CoreError) -> DiskFallbackKind 
         return DiskFallbackKind::PermissionDenied;
     }
     let msg = err.to_string().to_ascii_lowercase();
-    if msg.contains("not ntfs") {
+    if msg.contains("not ntfs") || msg.contains("不是 ntfs") || msg.contains("非 ntfs") {
         return DiskFallbackKind::NotNtfs;
     }
-    if msg.contains("volume roots") {
+    if msg.contains("volume roots") || msg.contains("仅适用于整盘") || msg.contains("子目录") {
         return DiskFallbackKind::Subdirectory;
     }
     DiskFallbackKind::MftError
+}
+
+fn format_mft_fallback_reason(kind: DiskFallbackKind) -> String {
+    match kind {
+        DiskFallbackKind::PermissionDenied => "当前未以管理员身份运行，已使用常规扫描",
+        DiskFallbackKind::NotNtfs => "当前磁盘分区不是 NTFS 格式，已使用常规扫描",
+        DiskFallbackKind::Subdirectory => "子目录分析不支持高速索引扫描，已使用常规扫描",
+        DiskFallbackKind::MftCrossCheck => {
+            "高速扫描结果与磁盘实际已用空间差异较大，已自动切换为常规扫描补全"
+        }
+        DiskFallbackKind::MftError => "当前磁盘不支持高速索引扫描，已使用常规扫描",
+    }
+    .to_string()
 }
 
 /// Analyzes disk space and returns both the summary report and an in-memory drill-down `DiskTreeSession`.
@@ -1874,10 +1887,8 @@ pub fn analyze_disk_with_tree(
 
     if options.prefer_mft {
         if !is_volume_root_path(&options.root) {
-            fallback_reason = Some(
-                "NTFS MFT engine applies only to volume roots (e.g. C:\\); falling back"
-                    .to_string(),
-            );
+            fallback_reason =
+                Some("子目录分析不支持高速索引扫描，已使用常规扫描".to_string());
             fallback_kind = Some(DiskFallbackKind::Subdirectory);
         } else {
             match try_scan_ntfs_mft(options, cancel, reporter, started) {
@@ -1903,12 +1914,10 @@ pub fn analyze_disk_with_tree(
                                             walk_report.total_bytes,
                                         ) {
                                             let vol_gib = vol_used_bytes as f64 / GIB as f64;
-                                            let mft_gib =
-                                                mft_report.total_bytes as f64 / GIB as f64;
                                             let walk_gib =
                                                 walk_report.total_bytes as f64 / GIB as f64;
                                             walk_report.fallback_reason = Some(format!(
-                                                "高速扫描结果与磁盘已用空间差异较大，已自动改用常规扫描补全（卷已用 {vol_gib:.1} GiB，高速扫描 {mft_gib:.1} GiB，补全后 {walk_gib:.1} GiB）。"
+                                                "高速扫描结果与磁盘实际已用空间差异较大，已自动切换为常规扫描补全（磁盘已用 {vol_gib:.1} GB，补全后 {walk_gib:.1} GB）。"
                                             ));
                                             walk_report.fallback_kind =
                                                 Some(DiskFallbackKind::MftCrossCheck);
@@ -1916,12 +1925,11 @@ pub fn analyze_disk_with_tree(
                                         }
                                     }
                                     Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
-                                    Err(rescan_err) => {
+                                    Err(_) => {
                                         mft_report.fallback_kind =
                                             Some(DiskFallbackKind::MftCrossCheck);
-                                        mft_report.fallback_reason = Some(format!(
-                                            "高速扫描结果与磁盘已用空间差异较大，尝试常规扫描补全失败：{rescan_err}"
-                                        ));
+                                        mft_report.fallback_reason =
+                                            Some("常规扫描补全未能完成，请重试".to_string());
                                     }
                                 }
                             }
@@ -1931,8 +1939,9 @@ pub fn analyze_disk_with_tree(
                 }
                 Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
                 Err(err) => {
-                    fallback_kind = Some(classify_mft_fallback_kind(&options.root, &err));
-                    fallback_reason = Some(err.to_string());
+                    let kind = classify_mft_fallback_kind(&options.root, &err);
+                    fallback_kind = Some(kind);
+                    fallback_reason = Some(format_mft_fallback_reason(kind));
                 }
             }
         }
@@ -1959,8 +1968,9 @@ pub fn analyze_disk_with_mft_result(
             let started = Instant::now();
             let (mut report, _) =
                 scan_fast_parallel_walk_with_tree(options, cancel, reporter, started)?;
-            report.fallback_kind = Some(classify_mft_fallback_kind(&options.root, &err));
-            report.fallback_reason = Some(err.to_string());
+            let kind = classify_mft_fallback_kind(&options.root, &err);
+            report.fallback_kind = Some(kind);
+            report.fallback_reason = Some(format_mft_fallback_reason(kind));
             Ok(report)
         }
     }
@@ -2004,10 +2014,11 @@ fn try_scan_ntfs_mft(
             && bytes[2] == b'\\');
     if !is_volume_root {
         return Err(CoreError::Other(
-            "NTFS MFT engine applies only to volume roots (e.g. C:\\); falling back".to_string(),
+            "仅适用于整盘扫描，已使用常规扫描".to_string(),
         ));
     }
     let drive_letter = (bytes[0] as char).to_ascii_uppercase();
+    let progress_summary = format!("正在高速读取 {drive_letter}: 盘索引");
     let vol_root = format!("{drive_letter}:\\");
     let vol_root_w: Vec<u16> = vol_root.encode_utf16().chain(std::iter::once(0)).collect();
     let mut fs_name_buf = [0u16; 64];
@@ -2033,7 +2044,7 @@ fn try_scan_ntfs_mft(
     let fs_name = String::from_utf16_lossy(&fs_name_buf[..fs_len]);
     if !fs_name.eq_ignore_ascii_case("NTFS") {
         return Err(CoreError::Other(format!(
-            "volume {vol_root} filesystem is '{fs_name}', not NTFS"
+            "当前磁盘分区（{fs_name}）不是 NTFS 格式，已使用常规扫描"
         )));
     }
 
@@ -2090,7 +2101,9 @@ fn try_scan_ntfs_mft(
         || vol_data.TotalClusters <= 0
         || vol_data.MftValidDataLength < 0
     {
-        return Err(CoreError::Other("invalid NTFS volume geometry".to_string()));
+        return Err(CoreError::Other(
+            "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
+        ));
     }
     let total_clusters = vol_data.TotalClusters as u64;
     let valid_mft_bytes = (vol_data.MftValidDataLength > 0).then_some(vol_data.MftValidDataLength as u64);
@@ -2098,19 +2111,27 @@ fn try_scan_ntfs_mft(
     // Read Record 0 (`$MFT` itself) sector-aligned so 4Kn (4096B sector / 1024B record) works seamlessly.
     let rec0_offset = (vol_data.MftStartLcn as u64)
         .checked_mul(cluster_size)
-        .ok_or_else(|| CoreError::Other("MFT start offset overflow".to_string()))?;
+        .ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?;
     if rec0_offset > i64::MAX as u64 {
-        return Err(CoreError::Other("MFT start offset exceeds i64::MAX".to_string()));
+        return Err(CoreError::Other(
+            "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
+        ));
     }
     let sector_u64 = sector_size as u64;
     let rec0_aligned_off = (rec0_offset / sector_u64) * sector_u64;
     let rec0_delta = (rec0_offset - rec0_aligned_off) as usize;
     let rec0_read_len = rec0_delta
         .checked_add(record_size)
-        .ok_or_else(|| CoreError::Other("MFT record 0 read size overflow".to_string()))?
+        .ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?
         .div_ceil(sector_size)
         .checked_mul(sector_size)
-        .ok_or_else(|| CoreError::Other("MFT record 0 aligned size overflow".to_string()))?;
+        .ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?;
     let mut rec0_buf = vec![0u8; rec0_read_len];
     unsafe { SetFilePointerEx(guard.0, rec0_aligned_off as i64, None, FILE_BEGIN) }.map_err(
         |e| CoreError::Win32 {
@@ -2127,18 +2148,20 @@ fn try_scan_ntfs_mft(
             message: e.message(),
         }
     })?;
-    let rec0_end = rec0_delta
-        .checked_add(record_size)
-        .ok_or_else(|| CoreError::Other("MFT record 0 slice overflow".to_string()))?;
+    let rec0_end = rec0_delta.checked_add(record_size).ok_or_else(|| {
+        CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+    })?;
     if (read_bytes as usize) < rec0_end {
-        return Err(CoreError::Other("short read on MFT Record 0".to_string()));
+        return Err(CoreError::Other(
+            "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
+        ));
     }
-    let rec0 = parse_mft_file_record(0, &rec0_buf[rec0_delta..rec0_end], sector_size)?
-        .ok_or_else(|| CoreError::Other("failed to parse MFT Record 0".to_string()))?;
+    let rec0 = parse_mft_file_record(0, &rec0_buf[rec0_delta..rec0_end], sector_size)?.ok_or_else(
+        || CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string()),
+    )?;
     if rec0.has_attribute_list || rec0.data_runs.is_empty() {
         return Err(CoreError::Other(
-            "MFT Record 0 uses complex $ATTRIBUTE_LIST or empty data runs; falling back"
-                .to_string(),
+            "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
         ));
     }
 
@@ -2156,13 +2179,16 @@ fn try_scan_ntfs_mft(
     };
     let align_unit = (sector_size / gcd)
         .checked_mul(record_size)
-        .ok_or_else(|| CoreError::Other("MFT alignment unit overflow".to_string()))?
-        as u64;
+        .ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })? as u64;
     let target_chunk = (2048usize).checked_mul(record_size).unwrap_or(2 * 1024 * 1024) as u64;
     let chunk_bytes = target_chunk
         .div_ceil(align_unit)
         .checked_mul(align_unit)
-        .ok_or_else(|| CoreError::Other("MFT chunk buffer overflow".to_string()))?;
+        .ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?;
     let mut chunk_buf = vec![0u8; chunk_bytes as usize];
     let mut scratch_buf = Vec::with_capacity(record_size);
     let mut parse_error_count = 0u64;
@@ -2178,31 +2204,31 @@ fn try_scan_ntfs_mft(
                 cluster_count,
             } => (start_lcn, cluster_count),
             DataRun::Sparse { cluster_count } => {
-                let sparse_bytes = cluster_count
-                    .checked_mul(cluster_size)
-                    .ok_or_else(|| CoreError::Other("sparse run byte overflow".to_string()))?;
-                mft_byte_pos = mft_byte_pos
-                    .checked_add(sparse_bytes)
-                    .ok_or_else(|| CoreError::Other("MFT stream cursor overflow".to_string()))?;
+                let sparse_bytes = cluster_count.checked_mul(cluster_size).ok_or_else(|| {
+                    CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+                })?;
+                mft_byte_pos = mft_byte_pos.checked_add(sparse_bytes).ok_or_else(|| {
+                    CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+                })?;
                 continue;
             }
         };
 
-        let end_lcn = start_lcn
-            .checked_add(cluster_count)
-            .ok_or_else(|| CoreError::Other("MFT run LCN end overflow".to_string()))?;
+        let end_lcn = start_lcn.checked_add(cluster_count).ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?;
         if end_lcn > total_clusters {
             return Err(CoreError::Other(
-                "MFT data run exceeds NTFS volume cluster count".to_string(),
+                "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
             ));
         }
 
-        let run_bytes = cluster_count
-            .checked_mul(cluster_size)
-            .ok_or_else(|| CoreError::Other("MFT run byte overflow".to_string()))?;
-        let run_disk_start = start_lcn
-            .checked_mul(cluster_size)
-            .ok_or_else(|| CoreError::Other("MFT run offset overflow".to_string()))?;
+        let run_bytes = cluster_count.checked_mul(cluster_size).ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?;
+        let run_disk_start = start_lcn.checked_mul(cluster_size).ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?;
         let effective_run_bytes = match valid_mft_bytes {
             Some(valid) => run_bytes.min(valid.saturating_sub(mft_byte_pos)),
             None => run_bytes,
@@ -2217,11 +2243,13 @@ fn try_scan_ntfs_mft(
                     break;
                 }
             }
-            let file_offset = run_disk_start
-                .checked_add(run_off)
-                .ok_or_else(|| CoreError::Other("MFT read cursor overflow".to_string()))?;
+            let file_offset = run_disk_start.checked_add(run_off).ok_or_else(|| {
+                CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+            })?;
             if file_offset > i64::MAX as u64 {
-                return Err(CoreError::Other("MFT read offset exceeds i64::MAX".to_string()));
+                return Err(CoreError::Other(
+                    "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
+                ));
             }
             let remaining_disk = run_bytes.saturating_sub(run_off);
             let max_chunk = (chunk_buf.len() as u64).min(remaining_disk);
@@ -2266,17 +2294,16 @@ fn try_scan_ntfs_mft(
                 }
                 let got_usize = got as usize;
                 if got_usize < sector_size || !got_usize.is_multiple_of(sector_size) {
-                    return Err(CoreError::Other(format!(
-                        "MFT short read not sector-aligned (got={got_usize}, sector={sector_size})"
-                    )));
+                    return Err(CoreError::Other(
+                        "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
+                    ));
                 }
                 total_got = total_got.saturating_add(got_usize);
                 if total_got < want {
                     short_read_retries += 1;
                     if short_read_retries > 16 {
                         return Err(CoreError::Other(
-                            "MFT chunk exceeded maximum short-read retries (16); falling back"
-                                .to_string(),
+                            "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
                         ));
                     }
                 }
@@ -2308,15 +2335,15 @@ fn try_scan_ntfs_mft(
                 processed_items: records.len() as u64,
                 estimated_total_items: valid_mft_bytes.map(|v| v / record_size as u64),
                 scanned_bytes: mft_byte_pos.saturating_add(run_off),
-                current_path_summary: Some(device_path.clone()),
+                current_path_summary: Some(progress_summary.clone()),
             });
         }
         if truncated {
             break;
         }
-        mft_byte_pos = mft_byte_pos
-            .checked_add(run_bytes)
-            .ok_or_else(|| CoreError::Other("MFT stream cursor overflow".to_string()))?;
+        mft_byte_pos = mft_byte_pos.checked_add(run_bytes).ok_or_else(|| {
+            CoreError::Other("当前磁盘不支持高速索引扫描，已使用常规扫描".to_string())
+        })?;
     }
 
     let total_seen = records.len() as u64 + parse_error_count;
@@ -2324,9 +2351,9 @@ fn try_scan_ntfs_mft(
         && (records.is_empty()
             || (parse_error_count >= 64 && parse_error_count.saturating_mul(20) > total_seen))
     {
-        return Err(CoreError::Other(format!(
-            "MFT parse error rate too high ({parse_error_count} errors out of {total_seen} records); falling back"
-        )));
+        return Err(CoreError::Other(
+            "当前磁盘不支持高速索引扫描，已使用常规扫描".to_string(),
+        ));
     }
 
     let (report, tree, orphan_dropped_bytes) = aggregate_mft_records_with_tree_and_stats(
@@ -2793,10 +2820,7 @@ pub fn load_disk_snapshot(path: &Path) -> CoreResult<DiskSnapshot> {
     if snap.schema_version != DISK_SNAPSHOT_SCHEMA_VERSION {
         return Err(CoreError::Snapshot {
             path: path.to_path_buf(),
-            reason: format!(
-                "unsupported disk snapshot schema_version {}, expected {DISK_SNAPSHOT_SCHEMA_VERSION}",
-                snap.schema_version
-            ),
+            reason: "磁盘快照格式不受支持".to_string(),
         });
     }
     Ok(snap)
@@ -2836,16 +2860,10 @@ pub fn try_diff_disk_snapshots(
         .to_string_lossy()
         .to_ascii_lowercase();
     if older_root.is_empty() || newer_root.is_empty() || older_root != newer_root {
-        return Err(CoreError::Other(format!(
-            "cannot diff snapshots across different volumes ('{}' vs '{}')",
-            older.volume_root, newer.volume_root
-        )));
+        return Err(CoreError::Other("不支持跨磁盘分区对比快照".to_string()));
     }
     if older.captured_at_unix_secs > newer.captured_at_unix_secs {
-        return Err(CoreError::Other(format!(
-            "cannot diff snapshots in reverse chronological order ({} > {})",
-            older.captured_at_unix_secs, newer.captured_at_unix_secs
-        )));
+        return Err(CoreError::Other("请按先后顺序选择两个快照".to_string()));
     }
 
     let older_dirs = normalize_snapshot_dir_map(&older.dir_sizes);
@@ -3107,11 +3125,27 @@ mod tests {
         .unwrap();
 
         assert_eq!(report.engine, DiskScanEngineKind::FastParallelWalk);
+        assert_eq!(report.fallback_kind, Some(DiskFallbackKind::Subdirectory));
         assert!(report
             .fallback_reason
             .as_deref()
             .unwrap()
+            .contains("常规扫描"));
+        assert!(!report
+            .fallback_reason
+            .as_deref()
+            .unwrap()
             .contains("Access is denied"));
+        let perm_kind = classify_mft_fallback_kind(
+            Path::new(r"C:\"),
+            &CoreError::Win32 {
+                api: "CreateFileW(volume)",
+                code: 5,
+                message: "Access is denied".to_string(),
+            },
+        );
+        assert_eq!(perm_kind, DiskFallbackKind::PermissionDenied);
+        assert!(format_mft_fallback_reason(perm_kind).contains("管理员身份运行"));
         assert!(report.truncated);
     }
 
@@ -4059,7 +4093,7 @@ mod tests {
             if status.map(|o| o.status.success()).unwrap_or(false) {
                 let (_, _, j_del, j_reason) = classify_top_file_entry(&junction, 0, &safety);
                 assert!(!j_del);
-                assert_eq!(j_reason.as_deref(), Some("符号链接或重解析点"));
+                assert_eq!(j_reason.as_deref(), Some("快捷链接或特殊系统映射"));
 
                 // Ancestor junction must block nested regular files inside it.
                 let nested_in_target = target_dir.join("nested.bin");
@@ -4068,7 +4102,7 @@ mod tests {
                 let (_, _, nj_del, nj_reason) =
                     classify_top_file_entry(&nested_via_junction, 3, &safety);
                 assert!(!nj_del);
-                assert_eq!(nj_reason.as_deref(), Some("符号链接或重解析点"));
+                assert_eq!(nj_reason.as_deref(), Some("快捷链接或特殊系统映射"));
             }
         }
     }

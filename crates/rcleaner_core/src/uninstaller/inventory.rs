@@ -670,24 +670,24 @@ pub(crate) fn remove_broken_uninstall_entry_with_backend(
         });
     }
     atomic_write_bytes(backup_path, &payload)?;
-    let meta = fs::metadata(backup_path).map_err(|e| CoreError::Snapshot {
+    let meta = fs::metadata(backup_path).map_err(|_| CoreError::Snapshot {
         path: backup_path.to_path_buf(),
-        reason: format!("校验 .reg 备份文件失败: {e}"),
+        reason: "注册表备份文件校验失败，请重试".to_string(),
     })?;
     if meta.len() <= 2 {
         return Err(CoreError::Snapshot {
             path: backup_path.to_path_buf(),
-            reason: "写入的 .reg 备份文件为空".to_string(),
+            reason: "生成的注册表备份文件为空".to_string(),
         });
     }
-    let header = fs::read(backup_path).map_err(|e| CoreError::Snapshot {
+    let header = fs::read(backup_path).map_err(|_| CoreError::Snapshot {
         path: backup_path.to_path_buf(),
-        reason: format!("回读校验 .reg 备份文件失败: {e}"),
+        reason: "读取注册表备份文件失败，请重试".to_string(),
     })?;
     if !header.starts_with(&[0xFF, 0xFE]) {
         return Err(CoreError::Snapshot {
             path: backup_path.to_path_buf(),
-            reason: ".reg 备份文件缺少 UTF-16LE BOM 签名".to_string(),
+            reason: "注册表备份文件格式校验失败".to_string(),
         });
     }
 
@@ -1481,9 +1481,7 @@ mod win32_inventory {
             }
             let guard = KeyGuard(hkey);
             let app_state = read_app_from_open_key(guard.0, app.hive, app.view, key_name, false)
-                .ok_or_else(|| {
-                    CoreError::NotFound(format!("未读取到卸载项「{key_name}」的 DisplayName"))
-                })?;
+                .ok_or_else(|| CoreError::NotFound("该软件缺少有效的名称信息".to_string()))?;
             let backup_values = read_all_reg_values(guard.0)?;
             let mut backup_subkeys = Vec::new();
             read_recursive_reg_subkeys(guard.0, "", 0, wow, &mut backup_subkeys)?;
@@ -1530,7 +1528,7 @@ mod win32_inventory {
                 return Err(CoreError::Win32 {
                     api: "RegOpenKeyExW",
                     code: rc.0,
-                    message: format!("打开卸载注册表父键失败（Win32 {}）", rc.0),
+                    message: "无法清理该失效卸载记录，请确认已以管理员身份运行".to_string(),
                 });
             }
             let guard = KeyGuard(hparent);
@@ -1540,7 +1538,7 @@ mod win32_inventory {
                 return Err(CoreError::Win32 {
                     api: "RegDeleteTreeW",
                     code: drc.0,
-                    message: format!("删除失效卸载子键「{key_name}」失败（Win32 {}）", drc.0),
+                    message: "无法清理该失效卸载记录，请确认已以管理员身份运行".to_string(),
                 });
             }
             Ok(())

@@ -202,7 +202,7 @@ pub fn execute_uninstall_invocation_and_wait(
     {
         let _ = (validated_program, options, reporter);
         Err(CoreError::UnsupportedPlatform(
-            "Win32 uninstall execution is only supported on Windows",
+            "当前系统不支持启动软件卸载程序",
         ))
     }
 
@@ -614,7 +614,7 @@ mod win32_exec {
             return Err(CoreError::Win32 {
                 api: "ShellExecuteExW",
                 code: err,
-                message: format!("以管理员身份启动卸载程序失败（Win32 {err}）"),
+                message: "无法以管理员身份启动该软件的卸载程序，请检查权限或重试".to_string(),
             });
         }
 
@@ -699,9 +699,9 @@ mod win32_exec {
                 api: "CreateProcessW",
                 code: err,
                 message: if err == ERROR_ELEVATION_REQUIRED_CODE {
-                    "卸载程序需要管理员权限，请以管理员身份或交互模式重试".to_string()
+                    "卸载程序需要管理员权限，请以管理员身份运行后重试".to_string()
                 } else {
-                    format!("启动卸载程序失败（Win32 {err}）")
+                    "无法启动该软件的卸载程序，请检查权限或重试".to_string()
                 },
             });
         }

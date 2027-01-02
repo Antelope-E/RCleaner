@@ -40,7 +40,7 @@
   <text x="36" y="40" class="font title">RCleaner Architecture</text>
   <text x="252" y="39" class="font subtitle">Offline-first Windows 10 / 11 desktop architecture · Pure Rust core + Tauri v2 host + React 19 UI</text>
   <rect x="938" y="21" width="146" height="26" rx="13" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
-  <text x="1011" y="38" text-anchor="middle" class="font pill-text">v1.0.0 · GPL-3.0-only</text>
+  <text x="1011" y="38" text-anchor="middle" class="font pill-text">v1.0.1 · GPL-3.0-only</text>
 
   <!-- Thin Divider -->
   <line x1="36" y1="58" x2="1084" y2="58" stroke="#E2E8F0" stroke-width="1"/>

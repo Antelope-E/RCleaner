@@ -53,6 +53,129 @@ import type {
 const NOW_UNIX = Math.floor(Date.now() / 1000);
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
+const TB_DECIMAL = 1_000_000_000_000;
+
+function formatDecimalBytesMock(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B';
+  }
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let idx = 0;
+  while (value >= 1000 && idx < units.length - 1) {
+    value /= 1000;
+    idx += 1;
+  }
+  const digits = idx === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[idx]}`;
+}
+
+interface MockDiskRootEntry {
+  path: string;
+  name: string;
+  own_file_bytes: number;
+  total_bytes: number;
+  file_count: number;
+  dir_count: number;
+  is_protected: boolean;
+}
+
+const MOCK_DISK_ROOT_ENTRIES: Record<'C:\\' | 'D:\\', MockDiskRootEntry[]> = {
+  'C:\\': [
+    {
+      path: 'C:\\DemoUser',
+      name: 'DemoUser',
+      own_file_bytes: Math.round(0.6 * GB),
+      total_bytes: Math.round(52.4 * GB),
+      file_count: 48200,
+      dir_count: 3120,
+      is_protected: false,
+    },
+    {
+      path: 'C:\\Windows',
+      name: 'Windows',
+      own_file_bytes: Math.round(1.2 * GB),
+      total_bytes: Math.round(28.4 * GB),
+      file_count: 91200,
+      dir_count: 18400,
+      is_protected: true,
+    },
+    {
+      path: 'C:\\DemoPrograms',
+      name: 'DemoPrograms',
+      own_file_bytes: Math.round(0.4 * GB),
+      total_bytes: Math.round(22.8 * GB),
+      file_count: 26300,
+      dir_count: 2150,
+      is_protected: false,
+    },
+    {
+      path: 'C:\\ProgramData',
+      name: 'ProgramData',
+      own_file_bytes: Math.round(0.3 * GB),
+      total_bytes: Math.round(9.4 * GB),
+      file_count: 11800,
+      dir_count: 920,
+      is_protected: true,
+    },
+    {
+      path: 'C:\\DemoTempISO',
+      name: 'DemoTempISO',
+      own_file_bytes: Math.round(4.2 * GB),
+      total_bytes: Math.round(4.2 * GB),
+      file_count: 3,
+      dir_count: 1,
+      is_protected: false,
+    },
+  ],
+  'D:\\': [
+    {
+      path: 'D:\\AIModels',
+      name: 'AIModels',
+      own_file_bytes: Math.round(1.1 * GB),
+      total_bytes: Math.round(15.0 * GB),
+      file_count: 18,
+      dir_count: 4,
+      is_protected: false,
+    },
+    {
+      path: 'D:\\WeChat Files',
+      name: 'WeChat Files',
+      own_file_bytes: Math.round(0.4 * GB),
+      total_bytes: Math.round(14.7 * GB),
+      file_count: 14200,
+      dir_count: 320,
+      is_protected: false,
+    },
+    {
+      path: 'D:\\Tencent Files',
+      name: 'Tencent Files',
+      own_file_bytes: Math.round(0.2 * GB),
+      total_bytes: Math.round(6.8 * GB),
+      file_count: 5410,
+      dir_count: 112,
+      is_protected: false,
+    },
+    {
+      path: 'D:\\Projects',
+      name: 'Projects',
+      own_file_bytes: Math.round(1.9 * GB),
+      total_bytes: Math.round(5.1 * GB),
+      file_count: 8920,
+      dir_count: 430,
+      is_protected: false,
+    },
+    {
+      path: 'D:\\Videos',
+      name: 'Videos',
+      own_file_bytes: Math.round(3.4 * GB),
+      total_bytes: Math.round(3.4 * GB),
+      file_count: 42,
+      dir_count: 2,
+      is_protected: false,
+    },
+  ],
+};
 
 export function createMockAppPaths(): AppPaths {
   return {
@@ -83,7 +206,7 @@ export function createMockCleanScan(includeDisabledRules: boolean): CleanScanSum
           rule_id: 'system.user_temp',
           path: 'C:\\DemoUser\\AppData\\Local\\Temp\\demo_link_target',
           reason: 'symlink_or_reparse_point',
-          detail: '检测到符号链接或重解析点，已安全跳过。',
+          detail: '检测到快捷链接或特殊系统映射，已安全跳过。',
         },
       ],
       matched_files: [
@@ -1020,11 +1143,11 @@ export function createMockDiskSnapshots(): DiskSnapshotRecord[] {
     'C:\\DemoUser': Math.round(52.4 * GB),
     'C:\\DemoUser\\AppData': Math.round(21.1 * GB),
     'C:\\DemoUser\\.ollama': Math.round(14.8 * GB),
-    'C:\\DemoPrograms': Math.round(22.9 * GB),
-    'C:\\Windows': Math.round(28.3 * GB),
+    'C:\\DemoPrograms': Math.round(22.8 * GB),
+    'C:\\Windows': Math.round(28.4 * GB),
     'D:\\DemoData\\WeChat Files': Math.round(14.7 * GB),
     'D:\\DemoData\\AIModels': Math.round(15.0 * GB),
-    'C:\\DemoUser\\Downloads\\TempISO': Math.round(4.2 * GB),
+    'C:\\DemoTempISO': Math.round(4.2 * GB),
   };
 
   return [
@@ -1058,30 +1181,25 @@ export function createMockDiskSnapshots(): DiskSnapshotRecord[] {
 }
 
 export function createMockDiskScanReport(root: string, preferMft: boolean): DiskScanReport {
-  const isD = root.toUpperCase().startsWith('D:');
+  const driveKey: 'C:\\' | 'D:\\' = root.toUpperCase().startsWith('D:') ? 'D:\\' : 'C:\\';
+  const isD = driveKey === 'D:\\';
   const engine = preferMft && isD ? 'ntfs_mft' : 'fast_parallel_walk';
+  const fallback_kind: DiskScanReport['fallback_kind'] =
+    engine === 'fast_parallel_walk' && preferMft ? 'permission_denied' : null;
   const fallback_reason =
     engine === 'fast_parallel_walk'
       ? preferMft
-        ? '当前未以管理员权限打开卷句柄 (\\\\.\\C:)，已无感降级为非提权 FindFirstFileExW + rayon 并行遍历引擎。'
-        : '用户已手动关闭 NTFS $MFT 优先策略，使用并行目录遍历引擎。'
+        ? '当前为普通权限模式，已自动使用常规扫描；如需更快读取全盘索引，请以管理员身份运行。'
+        : '已关闭高速索引扫描，当前使用常规目录扫描。'
       : null;
 
-  const top_dirs = isD
-    ? [
-        { path: 'D:\\DemoData\\AIModels', own_file_bytes: Math.round(1.1 * GB), total_bytes: Math.round(15.0 * GB), file_count: 18, dir_count: 4 },
-        { path: 'D:\\DemoData\\WeChat Files', own_file_bytes: Math.round(0.4 * GB), total_bytes: Math.round(14.7 * GB), file_count: 14200, dir_count: 320 },
-        { path: 'D:\\DemoData\\Tencent Files', own_file_bytes: Math.round(0.2 * GB), total_bytes: Math.round(6.8 * GB), file_count: 5410, dir_count: 112 },
-        { path: 'D:\\DemoData\\Projects\\Archive', own_file_bytes: Math.round(1.9 * GB), total_bytes: Math.round(5.1 * GB), file_count: 8920, dir_count: 430 },
-        { path: 'D:\\DemoData\\Videos\\Captures', own_file_bytes: Math.round(3.4 * GB), total_bytes: Math.round(3.4 * GB), file_count: 42, dir_count: 2 },
-      ]
-    : [
-        { path: 'C:\\DemoUser', own_file_bytes: Math.round(0.6 * GB), total_bytes: Math.round(52.4 * GB), file_count: 48200, dir_count: 3120 },
-        { path: 'C:\\Windows', own_file_bytes: Math.round(1.2 * GB), total_bytes: Math.round(28.3 * GB), file_count: 91200, dir_count: 18400 },
-        { path: 'C:\\DemoPrograms', own_file_bytes: Math.round(0.4 * GB), total_bytes: Math.round(22.9 * GB), file_count: 26300, dir_count: 2150 },
-        { path: 'C:\\ProgramData', own_file_bytes: Math.round(0.3 * GB), total_bytes: Math.round(9.4 * GB), file_count: 11800, dir_count: 920 },
-        { path: 'C:\\DemoUser\\Downloads\\TempISO', own_file_bytes: Math.round(4.2 * GB), total_bytes: Math.round(4.2 * GB), file_count: 3, dir_count: 1 },
-      ];
+  const top_dirs = MOCK_DISK_ROOT_ENTRIES[driveKey].map((entry) => ({
+    path: entry.path,
+    own_file_bytes: entry.own_file_bytes,
+    total_bytes: entry.total_bytes,
+    file_count: entry.file_count,
+    dir_count: entry.dir_count,
+  }));
 
   const total_bytes = top_dirs.reduce((acc, d) => acc + d.total_bytes, 0);
   const dir_sizes: Record<string, number> = {};
@@ -1102,6 +1220,7 @@ export function createMockDiskScanReport(root: string, preferMft: boolean): Disk
     root,
     engine,
     fallback_reason,
+    fallback_kind,
     truncated: false,
     elapsed_ms: engine === 'ntfs_mft' ? 420 : 1860,
     total_bytes,
@@ -1126,7 +1245,7 @@ export function createMockDiskScanReport(root: string, preferMft: boolean): Disk
         protected_reason: '本地 AI 模型权重',
       },
       {
-        path: 'C:\\DemoUser\\Downloads\\TempISO\\demo_workstation_2026.iso',
+        path: 'C:\\DemoTempISO\\demo_workstation_2026.iso',
         size_bytes: Math.round(4.2 * GB),
         file_category: '磁盘镜像',
         risk_tier: 'caution',
@@ -1544,7 +1663,7 @@ export function createMockSearchDbStatus(thresholdBytes: number, elevated: boole
     db_kind: elevated ? 'windows_db' : 'none',
     detail: elevated
       ? null
-      : '当前为标准权限，需要管理员 UAC 提权访问 ProgramData\\Microsoft\\Search 目录。',
+      : '当前为普通权限，重建系统搜索索引需要以管理员身份运行。',
   };
 }
 
@@ -1614,20 +1733,11 @@ export function createMockHealthCheckReport(
 
   const now = Math.floor(Date.now() / 1000);
   const appGroups = buildAppGroupsFromItems(startupItems);
+  const optimizableGroups = appGroups.filter((group) =>
+    group.items.some((item) => item.enabled && !item.protected),
+  );
 
-  return {
-    generated_at_unix_secs: now,
-    generated_at_utc: new Date(now * 1000).toISOString(),
-    total_reclaimable_bytes: safeCleanBytes + social.total_safe_bytes + aiCache.safe_bytes,
-    social_reclaimable_bytes: social.total_cleanable_bytes,
-    ai_cache_reclaimable_bytes: aiCache.total_bytes,
-    windows_search_db_bytes: searchDbBytes,
-    outdated_driver_count: outdatedDriverCount,
-    total_startup_items: startupItems.length,
-    total_app_groups: appGroups.length,
-    total_extensions: extensionsCount,
-    total_outdated_packages: outdatedPkgCount,
-    items: [
+  const items: HealthCheckReport['items'] = [
       {
         id: 'clean:system.user_temp',
         category: 'junk_cleanup',
@@ -1757,8 +1867,8 @@ export function createMockHealthCheckReport(
       {
         id: 'browser:readonly_inventory',
         category: 'browser_extension',
-        title: '浏览器已安装扩展盘点（只读）',
-        detail: `已只读识别 ${extensionsCount} 个扩展，RCleaner 不修改浏览器扩展启停状态。`,
+        title: '浏览器已安装扩展（仅查看）',
+        detail: `已扫描 ${extensionsCount} 个扩展，RCleaner 不会修改浏览器扩展启停状态。`,
         reclaimable_bytes: 0,
         risk: 'protected',
         risk_tier: 'caution',
@@ -1766,11 +1876,28 @@ export function createMockHealthCheckReport(
         selectable: false,
         default_selected: false,
       },
+      ...optimizableGroups.map((group) => {
+        const enabledUnprotected = group.items.filter(
+          (item) => item.enabled && !item.protected,
+        ).length;
+        return {
+          id: `startup_group:${group.id}`,
+          category: 'startup_optimization' as const,
+          title: group.name,
+          detail: `共 ${group.items.length} 个关联项，其中 ${enabledUnprotected} 个可控自启项处于启用状态`,
+          reclaimable_bytes: 0,
+          risk: 'medium' as const,
+          risk_tier: 'moderate' as const,
+          allow_select_all: false,
+          selectable: false,
+          default_selected: false,
+        };
+      }),
       {
         id: 'system:search_db',
         category: 'system_maintenance',
         title: 'Windows Search 索引库 Windows.db 膨胀',
-        detail: '超过 1 GiB 警戒阈值，可前往离线系统瘦身提权备份并安全重建。',
+        detail: '超过 1 GB 警戒值，可前往「系统瘦身」以管理员身份备份并重建索引。',
         reclaimable_bytes: searchDbBytes ?? 0,
         risk: 'medium',
         risk_tier: 'moderate',
@@ -1790,7 +1917,40 @@ export function createMockHealthCheckReport(
         selectable: false,
         default_selected: false,
       },
-    ],
+  ];
+
+  const isCleanable = (category: HealthCheckReport['items'][number]['category']) =>
+    category === 'junk_cleanup' ||
+    category === 'social_cleanup' ||
+    category === 'ai_cache_cleanup';
+  const cleanableItems = items.filter((item) => isCleanable(item.category));
+  const totalReclaimableBytes = cleanableItems.reduce(
+    (sum, item) => sum + item.reclaimable_bytes,
+    0,
+  );
+  const safeReclaimableBytes = cleanableItems
+    .filter((item) => item.selectable && item.risk_tier === 'safe' && item.default_selected)
+    .reduce((sum, item) => sum + item.reclaimable_bytes, 0);
+  const socialReclaimableBytes = cleanableItems
+    .filter((item) => item.category === 'social_cleanup')
+    .reduce((sum, item) => sum + item.reclaimable_bytes, 0);
+  const aiCacheReclaimableBytes = cleanableItems
+    .filter((item) => item.category === 'ai_cache_cleanup')
+    .reduce((sum, item) => sum + item.reclaimable_bytes, 0);
+
+  return {
+    generated_at_unix_secs: now,
+    generated_at_utc: new Date(now * 1000).toISOString(),
+    total_reclaimable_bytes: totalReclaimableBytes,
+    social_reclaimable_bytes: socialReclaimableBytes,
+    ai_cache_reclaimable_bytes: aiCacheReclaimableBytes,
+    windows_search_db_bytes: searchDbBytes,
+    outdated_driver_count: outdatedDriverCount,
+    total_startup_items: startupItems.length,
+    total_app_groups: appGroups.length,
+    total_extensions: extensionsCount,
+    total_outdated_packages: outdatedPkgCount,
+    items,
     warnings: [
       '检测到 Google Chrome 与 Microsoft Edge 正在运行，执行清理时锁定文件将被标记为“文件占用，暂未清理”。',
       '搜索索引体积超过 1 GB，重建索引需要管理员权限。',
@@ -1804,7 +1964,7 @@ export function createMockHealthCheckReport(
       'social:caution_media': ['D:\\DemoData\\WeChat Files\\wxid_demo01\\FileStorage\\Video\\clip.mp4'],
       'ai:caution_cache': ['C:\\DemoUser\\.cache\\huggingface\\hub\\blob_001'],
     },
-    safe_reclaimable_bytes: safeCleanBytes + social.total_safe_bytes + aiCache.safe_bytes,
+    safe_reclaimable_bytes: safeReclaimableBytes,
     running_browsers: [
       { browser: 'chrome', is_running: true, matched_process_names: ['chrome.exe'] },
       { browser: 'edge', is_running: true, matched_process_names: ['msedge.exe'] },
@@ -1907,47 +2067,77 @@ export function createMockLocalDrives(): LocalDriveInfo[] {
 
 export function createMockDiskTreePage(root: string): DiskTreeChildrenPage {
   const base = root.endsWith('\\') ? root : `${root}\\`;
+  const driveKey: 'C:\\' | 'D:\\' = base.toUpperCase().startsWith('D:') ? 'D:\\' : 'C:\\';
+  const rootEntries = MOCK_DISK_ROOT_ENTRIES[driveKey];
+
+  if (base.toUpperCase() === driveKey) {
+    const totalBytes = rootEntries.reduce((sum, entry) => sum + entry.total_bytes, 0);
+    return {
+      current_path: driveKey,
+      parent_path: null,
+      breadcrumbs: [[driveKey, driveKey]],
+      total_children: rootEntries.length,
+      nodes: rootEntries.map((entry) => ({
+        path: entry.path,
+        name: entry.name,
+        is_dir: true,
+        total_bytes: entry.total_bytes,
+        self_bytes: entry.own_file_bytes,
+        file_count: entry.file_count,
+        dir_count: entry.dir_count,
+        share_percent: totalBytes > 0 ? (entry.total_bytes / totalBytes) * 100 : 0,
+        has_children: entry.dir_count > 1 || entry.file_count > 3,
+        is_protected: entry.is_protected,
+      })),
+    };
+  }
+
+  const trimmed = base.replace(/\\+$/, '');
+  const matchedEntry = rootEntries.find(
+    (entry) => entry.path.toLowerCase() === trimmed.toLowerCase(),
+  );
+  const parentBytes = matchedEntry?.total_bytes ?? Math.round(10 * GB);
+  const firstBytes = Math.round(parentBytes * 0.65);
+  const secondBytes = parentBytes - firstBytes;
+  const parts = trimmed.split('\\').filter(Boolean);
+  const breadcrumbs: Array<[string, string]> = parts.map((part, idx) => {
+    if (idx === 0) {
+      return [driveKey, driveKey];
+    }
+    return [part, `${parts.slice(0, idx + 1).join('\\')}`];
+  });
+  const parentPath =
+    parts.length <= 2 ? driveKey : parts.slice(0, parts.length - 1).join('\\');
+
   return {
-    current_path: base,
-    parent_path: null,
-    breadcrumbs: [[base, base]],
-    total_children: 3,
+    current_path: trimmed,
+    parent_path: parentPath,
+    breadcrumbs,
+    total_children: 2,
     nodes: [
       {
-        path: `${base}DemoData`,
-        name: 'DemoData',
+        path: `${trimmed}\\Data`,
+        name: 'Data',
         is_dir: true,
-        total_bytes: 48 * GB,
-        self_bytes: 120 * MB,
-        file_count: 1420,
-        dir_count: 34,
-        share_percent: 58,
-        has_children: true,
-        is_protected: false,
-      },
-      {
-        path: `${base}Windows`,
-        name: 'Windows',
-        is_dir: true,
-        total_bytes: 28 * GB,
-        self_bytes: 40 * MB,
-        file_count: 89000,
-        dir_count: 12000,
-        share_percent: 34,
-        has_children: true,
-        is_protected: true,
-      },
-      {
-        path: `${base}archive.iso`,
-        name: 'archive.iso',
-        is_dir: false,
-        total_bytes: 6.4 * GB,
-        self_bytes: 6.4 * GB,
-        file_count: 1,
-        dir_count: 0,
-        share_percent: 8,
+        total_bytes: firstBytes,
+        self_bytes: Math.round(firstBytes * 0.2),
+        file_count: Math.max(1, Math.round((matchedEntry?.file_count ?? 100) * 0.7)),
+        dir_count: Math.max(1, Math.round((matchedEntry?.dir_count ?? 10) * 0.6)),
+        share_percent: parentBytes > 0 ? (firstBytes / parentBytes) * 100 : 0,
         has_children: false,
-        is_protected: false,
+        is_protected: Boolean(matchedEntry?.is_protected),
+      },
+      {
+        path: `${trimmed}\\Cache`,
+        name: 'Cache',
+        is_dir: true,
+        total_bytes: secondBytes,
+        self_bytes: secondBytes,
+        file_count: Math.max(1, (matchedEntry?.file_count ?? 100) - Math.max(1, Math.round((matchedEntry?.file_count ?? 100) * 0.7))),
+        dir_count: Math.max(0, (matchedEntry?.dir_count ?? 10) - Math.max(1, Math.round((matchedEntry?.dir_count ?? 10) * 0.6))),
+        share_percent: parentBytes > 0 ? (secondBytes / parentBytes) * 100 : 0,
+        has_children: false,
+        is_protected: Boolean(matchedEntry?.is_protected),
       },
     ],
   };
@@ -2277,7 +2467,7 @@ export function createMockDiskHealthReport(): DiskHealthReport {
         serial_number: 'SN-SAMPLE-NVME-0001',
         firmware_revision: 'FW1.0',
         bus_type: 'nvme',
-        capacity_bytes: 1000 * GB,
+        capacity_bytes: 1024 * GB,
         drive_letters: ['C:'],
         telemetry_status: 'ok',
         telemetry_note: null,
@@ -2287,8 +2477,8 @@ export function createMockDiskHealthReport(): DiskHealthReport {
         available_spare_percent: 100,
         available_spare_threshold_percent: 10,
         temperature_celsius: 41,
-        total_bytes_read: Math.round(18.4 * 1024 * GB),
-        total_bytes_written: Math.round(12.2 * 1024 * GB),
+        total_bytes_read: Math.round(18.4 * TB_DECIMAL),
+        total_bytes_written: Math.round(12.0 * TB_DECIMAL),
         power_on_hours: 1840,
         power_cycles: 412,
         unsafe_shutdowns: 6,
@@ -2326,7 +2516,7 @@ export function createMockDiskHealthReport(): DiskHealthReport {
         serial_number: 'SN-SAMPLE-SATA-0002',
         firmware_revision: 'FW2.1',
         bus_type: 'sata',
-        capacity_bytes: 2000 * GB,
+        capacity_bytes: 2048 * GB,
         drive_letters: ['D:'],
         telemetry_status: 'ok',
         telemetry_note: null,
@@ -2468,7 +2658,7 @@ export function createMockDiskHealthReport(): DiskHealthReport {
         serial_number: null,
         firmware_revision: 'USB3',
         bus_type: 'usb',
-        capacity_bytes: 4000 * GB,
+        capacity_bytes: 4096 * GB,
         drive_letters: ['E:'],
         telemetry_status: 'unsupported_controller',
         telemetry_note: '当前磁盘控制器或 USB 桥接不支持读取底层 S.M.A.R.T. 信息',
@@ -2603,8 +2793,8 @@ function computeMockDeltas(snapshots: DiskHealthSnapshot[]): DiskDeltaInterval[]
   return deltas;
 }
 
-const mockNvmeSeedReadBytes = Math.round(18.4 * 1024 * GB);
-const mockNvmeSeedWrittenBytes = Math.round(12.2 * 1024 * GB);
+const mockNvmeSeedReadBytes = Math.round(18.4 * TB_DECIMAL);
+const mockNvmeSeedWrittenBytes = Math.round(12.0 * TB_DECIMAL);
 
 const mockNvmeSnapshots: DiskHealthSnapshot[] = [
   {
@@ -2795,7 +2985,7 @@ export function updateMockDiskTbwBudget(
       tbwBudgetGb > MOCK_MAX_TBW_BUDGET_GB)
   ) {
     throw new Error(
-      `TBW 预算必须在 ${MOCK_MIN_TBW_BUDGET_GB}..=${MOCK_MAX_TBW_BUDGET_GB} GB（最高 100,000 TB）之间`,
+      `写入寿命预算（TBW）需在 ${MOCK_MIN_TBW_BUDGET_GB} 至 100,000,000 GB（最高 100,000 TB）之间`,
     );
   }
   const uid = diskUid.trim();
@@ -2895,10 +3085,10 @@ export function createMockDiskHealthTextReport(
     lines.push(`当前温度: ${disk.temperature_celsius} °C`);
   }
   if (disk.total_bytes_read !== null) {
-    lines.push(`累计读取: ${formatBytes(disk.total_bytes_read)}`);
+    lines.push(`累计读取: ${formatDecimalBytesMock(disk.total_bytes_read)}`);
   }
   if (disk.total_bytes_written !== null) {
-    lines.push(`累计写入: ${formatBytes(disk.total_bytes_written)}`);
+    lines.push(`累计写入: ${formatDecimalBytesMock(disk.total_bytes_written)}`);
   }
   if (tbwBudgetGb !== null && tbwBudgetGb > 0) {
     if (disk.total_bytes_written !== null) {
@@ -2938,7 +3128,7 @@ export function createMockDiskHealthTextReport(
   if (disk.nvme_extended !== null) {
     const ext = disk.nvme_extended;
     lines.push('');
-    lines.push('[NVMe 扩展遥测]');
+    lines.push('[NVMe 扩展健康指标]');
     lines.push(`主机读命令数: ${ext.host_read_commands}`);
     lines.push(`主机写命令数: ${ext.host_write_commands}`);
     lines.push(`控制器繁忙时长: ${ext.controller_busy_minutes} 分钟`);

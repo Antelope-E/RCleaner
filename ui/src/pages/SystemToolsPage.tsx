@@ -51,6 +51,7 @@ import {
   formatUnixTimestamp,
 } from '../components/EmptyState';
 import { ProtectedLockBadge } from '../components/RiskBadge';
+import { sanitizeUserDetail } from '../i18n/labels';
 import {
   cancelLaneTask,
   invalidatePageCache,
@@ -910,7 +911,7 @@ export function SystemToolsPage() {
               通过 Windows 官方组件维护工具分析并回收旧版系统更新组件，耗时视硬盘速度而定。
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              分析在 95%～100% 阶段需由系统统计硬链接耗时较长，也可跳过分析直接执行「标准清理」。
+              分析在 95%～100% 阶段需由系统核算组件共享占用，耗时可能较长，也可跳过分析直接执行「标准清理」。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1114,7 +1115,7 @@ export function SystemToolsPage() {
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.65} />
             <ul className="space-y-0.5">
               {driverReport.warnings.map((w, idx) => (
-                <li key={`${idx}-${w}`}>{w}</li>
+                <li key={`${idx}-${w}`}>{sanitizeUserDetail(w, '部分驱动信息未能读取，请以管理员身份运行后重试')}</li>
               ))}
             </ul>
           </div>
@@ -1275,7 +1276,9 @@ export function SystemToolsPage() {
                   : 'rc-banner-warn'
               }`}
             >
-              {searchRebuildReport.error ??
+              {(searchRebuildReport.error
+                ? sanitizeUserDetail(searchRebuildReport.error, '重建搜索索引未能完成，请以管理员身份运行后重试')
+                : null) ??
                 (searchRebuildReport.backup_deleted
                   ? `已重置索引并清理旧备份（释放 ${formatBytes(searchRebuildReport.backup_freed_bytes ?? 0)}）`
                   : `已备份并重置：${searchRebuildReport.backup_path}`)}
@@ -1308,7 +1311,9 @@ export function SystemToolsPage() {
             </div>
           ) : !searchStatus.exists ? (
             <div className="text-xs text-[var(--text-muted)]">
-              {searchStatus.detail ?? '未检测到搜索索引文件。'}
+              {searchStatus.detail
+                ? sanitizeUserDetail(searchStatus.detail, '未检测到搜索索引文件。')
+                : '未检测到搜索索引文件。'}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1439,7 +1444,7 @@ export function SystemToolsPage() {
                 <ul className="rc-num max-h-24 list-inside list-disc space-y-0.5 overflow-y-auto">
                   {thisPcReport.errors.map((line, idx) => (
                     <li key={`${idx}-${line}`} className="break-all">
-                      {line}
+                      {sanitizeUserDetail(line, '该快捷入口未能隐藏，请确认权限后重试')}
                     </li>
                   ))}
                 </ul>

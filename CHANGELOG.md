@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2027-01-02
+
+### 优化与修复 / Changed & Fixed
+
+- **体验与文案优化**：全栈统一界面提示、进度反馈与错误说明措辞，消除底层技术术语、英文原始错误码及控制台原文直出；全仓统一「普通权限 / 管理员模式 / 下次自动以管理员身份运行」表述。
+- **文档与视觉资产校准**：润色中英文 README 普通用户章节并补充 LINUX DO 社区致谢；修正内置演示数据的体积汇总与百分比口径，重生成磁盘空间分析、磁盘健康、首页浅深对比图及无框大 Logo 社交分享图。
+- **底层细节微调**：优化 Windows 11 右键菜单样式切换与部分核心模块的错误提示归类，新增对应单元测试覆盖（全仓 299 项测试通过）。
+
 ## [1.0.0] - 2027-01-01
 
 ### 新增功能 / Added

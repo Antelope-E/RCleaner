@@ -143,7 +143,7 @@ fn query_current_user_sid() -> CoreResult<String> {
         return Err(CoreError::Win32 {
             api: "GetTokenInformation(TokenUser)",
             code: probe_err.0,
-            message: "failed to determine TokenUser buffer size".to_string(),
+            message: "读取当前账户信息失败，无法配置自动管理员启动".to_string(),
         });
     }
 
@@ -172,7 +172,7 @@ fn query_current_user_sid() -> CoreResult<String> {
         return Err(CoreError::Win32 {
             api: "IsValidSid",
             code: 0,
-            message: "invalid user SID returned from process token".to_string(),
+            message: "读取当前账户信息失败，无法配置自动管理员启动".to_string(),
         });
     }
 
@@ -182,7 +182,7 @@ fn query_current_user_sid() -> CoreResult<String> {
         return Err(CoreError::Win32 {
             api: "ConvertSidToStringSidW",
             code,
-            message: "failed to convert current user SID to string".to_string(),
+            message: "读取当前账户信息失败，无法配置自动管理员启动".to_string(),
         });
     }
     let str_guard = LocalMemGuard(str_ptr);
@@ -208,20 +208,20 @@ fn connect_root_folder() -> CoreResult<windows::Win32::System::TaskScheduler::IT
             CoreError::Com {
                 api: "CoCreateInstance(TaskScheduler)",
                 hresult: e.code().0 as u32,
-                message: e.message(),
+                message: "连接系统计划任务服务失败，请稍后重试".to_string(),
             }
         })?;
     let empty = VARIANT::default();
     unsafe { service.Connect(&empty, &empty, &empty, &empty) }.map_err(|e| CoreError::Com {
         api: "ITaskService::Connect",
         hresult: e.code().0 as u32,
-        message: e.message(),
+        message: "连接系统计划任务服务失败，请稍后重试".to_string(),
     })?;
     let root_path = BSTR::from("\\");
     unsafe { service.GetFolder(&root_path) }.map_err(|e| CoreError::Com {
         api: "ITaskService::GetFolder",
         hresult: e.code().0 as u32,
-        message: e.message(),
+        message: "连接系统计划任务服务失败，请稍后重试".to_string(),
     })
 }
 
@@ -274,7 +274,7 @@ pub fn query_skip_uac_status(current_exe: &Path) -> CoreResult<SkipUacStatus> {
             Err(e) => Err(CoreError::Com {
                 api: "ITaskFolder::GetTask",
                 hresult: e.code().0 as u32,
-                message: e.message(),
+                message: "读取自动管理员启动状态失败，请稍后重试".to_string(),
             }),
         }
     };
@@ -295,7 +295,7 @@ pub fn set_skip_uac_enabled(enabled: bool, current_exe: &Path) -> CoreResult<Ski
         return Err(CoreError::Win32 {
             api: "set_skip_uac_enabled",
             code: 5,
-            message: "需要管理员权限以配置跳过系统权限弹窗任务".to_string(),
+            message: "请先以管理员身份运行，再开启下次自动以管理员身份运行".to_string(),
         });
     }
 
@@ -328,7 +328,7 @@ pub fn set_skip_uac_enabled(enabled: bool, current_exe: &Path) -> CoreResult<Ski
             .map_err(|e| CoreError::Com {
                 api: "ITaskFolder::RegisterTask",
                 hresult: e.code().0 as u32,
-                message: e.message(),
+                message: "保存自动管理员启动配置失败，请确认已以管理员身份运行".to_string(),
             })?;
             Ok(())
         } else {
@@ -338,7 +338,7 @@ pub fn set_skip_uac_enabled(enabled: bool, current_exe: &Path) -> CoreResult<Ski
                 Err(e) => Err(CoreError::Com {
                     api: "ITaskFolder::DeleteTask",
                     hresult: e.code().0 as u32,
-                    message: e.message(),
+                    message: "关闭自动管理员启动配置失败，请确认已以管理员身份运行".to_string(),
                 }),
             }
         }

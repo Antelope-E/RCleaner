@@ -529,7 +529,7 @@ where
 {
     tokio::task::spawn_blocking(work)
         .await
-        .map_err(|e| CoreError::Other(format!("background worker failed: {e}")))?
+        .map_err(|_| CoreError::Other("后台任务执行中断，请重试".to_string()))?
 }
 
 fn is_safe_identifier(id: &str) -> bool {
@@ -575,7 +575,7 @@ fn resolve_backup_reg_path(
                 .and_then(|n| n.to_str())
                 .ok_or_else(|| CoreError::UnsafePath {
                     path: trimmed.to_string(),
-                    reason: "invalid registry backup filename".to_string(),
+                    reason: "注册表备份文件名无效".to_string(),
                 })?;
             let stem = candidate_name
                 .strip_suffix(".reg")
@@ -651,8 +651,8 @@ fn inspect_browsers_inner(app_state: &AppState) -> BrowserInspectionReport {
     let mut warnings = Vec::new();
     let running_statuses = match app_state.browsers.running_status(&kinds) {
         Ok(list) => list,
-        Err(err) => {
-            warnings.push(format!("浏览器运行状态检测失败: {err}"));
+        Err(_) => {
+            warnings.push("浏览器运行状态检测失败，已跳过".to_string());
             Vec::new()
         }
     };
@@ -663,8 +663,8 @@ fn inspect_browsers_inner(app_state: &AppState) -> BrowserInspectionReport {
             .inspect_profile(browser.clone(), &profile_dir)
         {
             Ok(mut list) => extensions.append(&mut list),
-            Err(err) => warnings.push(format!(
-                "读取 {} 扩展目录失败: {err}",
+            Err(_) => warnings.push(format!(
+                "读取 {} 扩展信息失败，已跳过",
                 browser.display_name()
             )),
         }
@@ -994,7 +994,7 @@ pub async fn cancel_task(state: State<'_, AppState>, task_id: String) -> CoreRes
         || trimmed.chars().any(|c| c.is_control())
     {
         return Err(CoreError::Other(format!(
-            "任务标识无效，长度需在 1..={MAX_TASK_ID_LEN} 字节之间且不含控制字符"
+            "任务标识无效，长度需在 1 至 {MAX_TASK_ID_LEN} 个字符之间且不能包含控制字符"
         )));
     }
     let _ = state.cancel_task(trimmed);
@@ -1383,12 +1383,17 @@ pub async fn scan_registry_orphans(
                 app_state.env.as_ref(),
             )?;
             results.append(&mut batch);
+            let scope_label = match *scope {
+                RegistryScanScope::MuiCache => "应用显示名缓存",
+                RegistryScanScope::AppPaths => "程序快捷路径",
+                RegistryScanScope::SharedDlls => "共享组件引用",
+            };
             reporter.report(ProgressEvent {
                 stage: ProgressStage::RegistryOrphanScan,
                 processed_items: (idx + 1) as u64,
                 estimated_total_items: Some(total),
                 scanned_bytes: 0,
-                current_path_summary: Some(format!("{scope:?}")),
+                current_path_summary: Some(scope_label.to_string()),
             });
         }
         results.sort_by(|a, b| {
@@ -2560,7 +2565,7 @@ pub async fn open_in_explorer(path: String) -> CoreResult<()> {
                 return Err(CoreError::Win32 {
                     api: "ShellExecuteExW(open_dir)",
                     code,
-                    message: format!("无法打开文件夹（错误码 {code}）"),
+                    message: "无法打开该文件夹，请检查路径是否存在或权限设置".to_string(),
                 });
             }
             return Ok(());
@@ -2690,8 +2695,8 @@ pub async fn pick_directory(app: AppHandle, title: Option<String>) -> CoreResult
                 message: e.message(),
             })?;
         let _mem_guard = CoMemGuard(display.0.cast());
-        let raw_path = unsafe { display.to_string() }.map_err(|e| {
-            CoreError::Other(format!("解析所选目录路径失败: {e}"))
+        let raw_path = unsafe { display.to_string() }.map_err(|_| {
+            CoreError::Other("解析所选目录路径失败，请重新选择".to_string())
         })?;
         let stripped = raw_path
             .strip_prefix(r"\\?\")
@@ -2973,7 +2978,7 @@ pub async fn run_uninstall_and_wait(
                     CoreError::Win32 {
                         api: "execute_uninstall_and_wait",
                         code: 5,
-                        message: "卸载程序需要管理员权限，请开启管理员运行后重试".to_string(),
+                        message: "卸载程序需要管理员权限，请以管理员身份运行后重试".to_string(),
                     }
                 } else {
                     err
@@ -3049,10 +3054,9 @@ pub async fn scan_post_uninstall_leftovers(
             .or_else(|| app_state.get_last_uninstalled_app(&app.id))
             .or_else(|| all_apps.iter().find(|a| a.id == app.id).cloned())
             .ok_or_else(|| {
-                CoreError::NotFound(format!(
-                    "未找到该程序的可信后端卸载快照，请先刷新软件列表或通过本程序执行卸载: {}",
-                    app.id
-                ))
+                CoreError::NotFound(
+                    "未找到该软件的卸载记录，请先刷新列表后再试".to_string(),
+                )
             })?;
         let other_apps: Vec<InstalledApp> = all_apps
             .into_iter()
@@ -3216,7 +3220,7 @@ pub async fn run_uninstall_app(
                 CoreError::Win32 {
                     api: "execute_uninstall_invocation_and_wait",
                     code: 5,
-                    message: "卸载程序需要管理员权限，请开启管理员运行后重试".to_string(),
+                    message: "卸载程序需要管理员权限，请以管理员身份运行后重试".to_string(),
                 }
             } else {
                 err
@@ -3234,7 +3238,10 @@ pub async fn run_uninstall_app(
                 "卸载程序已正常退出".to_string()
             }
         } else {
-            format!("卸载程序返回非零状态码: {exit_code:?}")
+            match exit_code {
+                Some(code) => format!("卸载程序异常退出（返回码 {code}），请先关闭该软件后重试"),
+                None => "卸载程序异常退出，请先关闭该软件后重试".to_string(),
+            }
         };
         Ok(UninstallExecutionReport {
             app_id,
@@ -3459,7 +3466,7 @@ pub async fn backup_and_delete_old_driver(
                 if !is_path_within_root(&default_backup, &pb) {
                     return Err(CoreError::UnsafePath {
                         path: custom.to_string(),
-                        reason: "驱动备份目录必须位于应用驱动备份目录之内且不含重解析点"
+                        reason: "驱动备份路径无效或包含快捷链接，为保护系统安全已拒绝操作"
                             .to_string(),
                     });
                 }
@@ -3528,7 +3535,11 @@ pub async fn backup_and_delete_old_driver(
                 return Err(CoreError::Win32 {
                     api: "pnputil /export-driver",
                     code,
-                    message: format!("驱动导出备份失败，已中止删除: {msg}"),
+                    message: if code == 5 {
+                        "需要以管理员身份运行才能备份旧驱动，已中止删除".to_string()
+                    } else {
+                        "旧驱动导出备份失败，已中止删除".to_string()
+                    },
                 });
             }
 
@@ -3571,10 +3582,12 @@ pub async fn backup_and_delete_old_driver(
             } else {
                 delete_out.status.code().unwrap_or(1) as u32
             };
-            let message = if exported {
-                format!("备份已保存至 '{pkg_backup_dir_str}'，但卸载失败: {msg}")
+            let message = if code == 5 {
+                "需要以管理员身份运行才能移除旧驱动".to_string()
+            } else if exported {
+                "旧驱动已备份，但移除失败，请以管理员身份运行后重试".to_string()
             } else {
-                format!("旧驱动包卸载失败: {msg}")
+                "旧驱动移除失败，请以管理员身份运行后重试".to_string()
             };
             return Err(CoreError::Win32 {
                 api: "pnputil /delete-driver",
@@ -3752,10 +3765,10 @@ pub async fn save_memory_cleaner_settings(
         // Persist atomically first; roll back on disk if applying to the live worker fails.
         let saved = save_memory_settings_atomic(&path, &sanitized)?;
         if let Err(err) = app_state.update_memory_worker(saved.clone()) {
-            if let Err(rollback_err) = save_memory_settings_atomic(&path, &prev) {
-                return Err(CoreError::Other(format!(
-                    "{err}（同时回滚磁盘配置文件失败：{rollback_err}，建议重新保存设置）"
-                )));
+            if save_memory_settings_atomic(&path, &prev).is_err() {
+                return Err(CoreError::Other(
+                    "保存内存清理设置失败，请重新尝试保存".to_string(),
+                ));
             }
             return Err(err);
         }
@@ -3993,7 +4006,7 @@ pub async fn restart_explorer() -> CoreResult<()> {
                 return Err(CoreError::Win32 {
                     api: "acquire_shell_medium_token",
                     code: 5,
-                    message: "当前处于管理员权限，未能获取桌面标准权限令牌；为避免以高权限重启资源管理器，已中止操作".to_string(),
+                    message: "当前处于管理员模式，无法以普通权限重启资源管理器，为保护系统安全已中止操作".to_string(),
                 });
             };
             Some(tok)
@@ -4127,7 +4140,7 @@ pub async fn restart_explorer() -> CoreResult<()> {
                 return Err(CoreError::Win32 {
                     api: "acquire_shell_medium_token",
                     code: 5,
-                    message: "降权重启资源管理器失败，已拒绝以管理员高权限拉起桌面；请按 Ctrl+Shift+Esc 打开任务管理器新建 explorer.exe 任务".to_string(),
+                    message: "未能以普通权限重启资源管理器，为保护系统安全已中止操作；请按 Ctrl+Shift+Esc 打开任务管理器，点击「运行新任务」并输入 explorer.exe 恢复桌面。".to_string(),
                 });
             };
             let cmd_line = quote_explorer_arg(&explorer_exe.to_string_lossy());
@@ -4135,7 +4148,7 @@ pub async fn restart_explorer() -> CoreResult<()> {
                 return Err(CoreError::Win32 {
                     api: "CreateProcessWithTokenW(explorer.exe)",
                     code: 5,
-                    message: "降权重启资源管理器失败，已拒绝以管理员高权限拉起桌面；请按 Ctrl+Shift+Esc 打开任务管理器新建 explorer.exe 任务".to_string(),
+                    message: "未能以普通权限重启资源管理器，为保护系统安全已中止操作；请按 Ctrl+Shift+Esc 打开任务管理器，点击「运行新任务」并输入 explorer.exe 恢复桌面。".to_string(),
                 });
             }
         } else {
@@ -4288,7 +4301,7 @@ pub async fn open_external_url(url: String) -> CoreResult<()> {
             return Err(CoreError::Win32 {
                 api: "ShellExecuteExW(open_url)",
                 code,
-                message: format!("无法打开默认浏览器（错误码 {code}）"),
+                message: "无法打开默认浏览器，请检查系统默认浏览器设置".to_string(),
             });
         }
         Ok(())
@@ -4417,7 +4430,7 @@ pub(crate) fn validate_driver_backup_inf_path(
     if slash_norm[2..].contains(':') {
         return Err(CoreError::ProtectedTarget {
             target: trimmed.to_string(),
-            reason: "驱动备份路径禁止包含备用数据流冒号".to_string(),
+            reason: "驱动备份路径包含不支持的特殊字符".to_string(),
         });
     }
     let file_name = slash_norm.rsplit('\\').next().unwrap_or("");
@@ -4452,7 +4465,7 @@ pub(crate) fn validate_driver_backup_inf_path(
     if cand_meta.file_type().is_symlink() || is_reparse_point(&cand_pb) || !cand_meta.is_file() {
         return Err(CoreError::ProtectedTarget {
             target: trimmed.to_string(),
-            reason: "拒绝从符号链接、重解析点或非普通文件恢复驱动".to_string(),
+            reason: "驱动备份路径无效或包含快捷链接，为保护系统安全已拒绝操作".to_string(),
         });
     }
 
@@ -4463,7 +4476,7 @@ pub(crate) fn validate_driver_backup_inf_path(
             if is_reparse_point(cur) {
                 return Err(CoreError::ProtectedTarget {
                     target: cur.to_string_lossy().into_owned(),
-                    reason: "驱动备份路径沿途包含重解析点，已拒绝".to_string(),
+                    reason: "驱动备份路径无效或包含快捷链接，为保护系统安全已拒绝操作".to_string(),
                 });
             }
             match cur.parent() {
@@ -4879,7 +4892,7 @@ pub async fn open_disk_cleanup(drive_letter: Option<String>) -> CoreResult<()> {
                 CoreError::Win32 {
                     api: "cleanmgr.exe",
                     code: 5,
-                    message: "打开系统磁盘清理需要管理员权限，请开启管理员运行后重试".to_string(),
+                    message: "打开系统磁盘清理需要管理员权限，请以管理员身份运行后重试".to_string(),
                 }
             } else {
                 CoreError::Io(err)

@@ -190,10 +190,9 @@ impl PnpUtilRunner for SystemPnpUtilRunner {
         apply_no_window(&mut cmd);
         let out = cmd.output()?;
         if !out.status.success() {
-            return Err(CoreError::Other(format!(
-                "执行 pnputil /enum-drivers 失败（退出码 {:?}）",
-                out.status.code()
-            )));
+            return Err(CoreError::Other(
+                "读取系统驱动列表失败，请稍后重试".to_string(),
+            ));
         }
         Ok(decode_windows_console_output(&out.stdout))
     }
@@ -205,10 +204,9 @@ impl PnpUtilRunner for SystemPnpUtilRunner {
         apply_no_window(&mut cmd);
         let out = cmd.output()?;
         if !out.status.success() {
-            return Err(CoreError::Other(format!(
-                "执行 pnputil /enum-devices /drivers 失败（退出码 {:?}）",
-                out.status.code()
-            )));
+            return Err(CoreError::Other(
+                "读取设备驱动使用状态失败，请稍后重试".to_string(),
+            ));
         }
         Ok(decode_windows_console_output(&out.stdout))
     }
@@ -593,8 +591,7 @@ pub fn analyze_old_drivers(
 
     if !all_drivers.is_empty() && active_set.is_empty() {
         warnings.push(
-            "active driver list is empty; conservatively refusing to suggest driver deletions"
-                .to_string(),
+            "未能获取当前正在使用的驱动列表，为避免误删，暂不推荐清理旧驱动。".to_string(),
         );
         return Ok(DriverAnalysisReport {
             total_drivers: all_drivers.len(),
@@ -1285,24 +1282,17 @@ pub fn set_hibernation_enabled(enabled: bool) -> CoreResult<HibernationToggleRep
 
     if res.exit_code != 0 {
         let combined = format!("{}\n{}", res.stderr.trim(), res.stdout.trim());
-        let detail = if !res.stderr.trim().is_empty() {
-            res.stderr.trim().to_string()
-        } else if !res.stdout.trim().is_empty() {
-            res.stdout.trim().to_string()
-        } else {
-            format!("powercfg 退出码 {}", res.exit_code)
-        };
         if matches!(res.exit_code, 5 | 740) || text_indicates_elevation_required(&combined) {
             return Err(CoreError::Win32 {
                 api: "powercfg /hibernate",
                 code: 5,
-                message: format!("需要管理员权限才能调整休眠设置：{detail}"),
+                message: "需要以管理员身份运行才能调整休眠设置".to_string(),
             });
         }
         return Err(CoreError::Win32 {
             api: "powercfg /hibernate",
             code: res.exit_code.max(1) as u32,
-            message: detail,
+            message: "调整系统休眠设置失败，请以管理员身份运行后重试".to_string(),
         });
     }
 
@@ -1571,16 +1561,12 @@ pub fn parse_dism_component_store_output(stdout: &str) -> CoreResult<WinSxSAnaly
             return Err(CoreError::Win32 {
                 api: "dism.exe",
                 code: 5,
-                message: "需要管理员权限才能分析 WinSxS 组件存储".to_string(),
+                message: "需要以管理员身份运行才能分析系统组件存储".to_string(),
             });
         }
-        let tail = format_diagnostic_tail(stdout, "");
-        let msg = if tail.is_empty() {
-            "无法解析 DISM 组件存储分析输出".to_string()
-        } else {
-            format!("无法解析 DISM 组件存储分析输出；尾部输出：{tail}")
-        };
-        return Err(CoreError::Other(msg));
+        return Err(CoreError::Other(
+            "系统组件存储分析失败，请以管理员身份运行后重试".to_string(),
+        ));
     };
 
     Ok(WinSxSAnalysisReport {
@@ -1637,28 +1623,17 @@ pub fn analyze_winsxs_component_store(
 
     if res.exit_code != 0 {
         let combined = format!("{}\n{}", res.stderr.trim(), res.stdout.trim());
-        let tail = format_diagnostic_tail(&res.stdout, &res.stderr);
         if matches!(res.exit_code, 5 | 740) || text_indicates_elevation_required(&combined) {
-            let msg = if tail.is_empty() {
-                "需要管理员权限才能分析 WinSxS 组件存储".to_string()
-            } else {
-                format!("需要管理员权限才能分析 WinSxS 组件存储；尾部输出：{tail}")
-            };
             return Err(CoreError::Win32 {
                 api: "dism.exe",
                 code: 5,
-                message: msg,
+                message: "需要以管理员身份运行才能分析系统组件存储".to_string(),
             });
         }
-        let msg = if tail.is_empty() {
-            format!("DISM 分析失败（退出码 {}）", res.exit_code)
-        } else {
-            format!("DISM 分析失败（退出码 {}）；尾部输出：{tail}", res.exit_code)
-        };
         return Err(CoreError::Win32 {
             api: "dism.exe",
             code: res.exit_code.max(1) as u32,
-            message: msg,
+            message: "系统组件存储分析失败，请以管理员身份运行后重试".to_string(),
         });
     }
 
@@ -1720,37 +1695,26 @@ pub fn clean_winsxs_component_store(
 
     if res.exit_code != 0 && res.exit_code != 3010 {
         let combined = format!("{}\n{}", res.stderr.trim(), res.stdout.trim());
-        let tail = format_diagnostic_tail(&res.stdout, &res.stderr);
         if matches!(res.exit_code, 5 | 740) || text_indicates_elevation_required(&combined) {
-            let msg = if tail.is_empty() {
-                "需要管理员权限才能清理 WinSxS 组件存储".to_string()
-            } else {
-                format!("需要管理员权限才能清理 WinSxS 组件存储；尾部输出：{tail}")
-            };
             return Err(CoreError::Win32 {
                 api: "dism.exe",
                 code: 5,
-                message: msg,
+                message: "需要以管理员身份运行才能清理系统组件存储".to_string(),
             });
         }
-        let msg = if tail.is_empty() {
-            format!("DISM 组件清理失败（退出码 {}）", res.exit_code)
-        } else {
-            format!("DISM 组件清理失败（退出码 {}）；尾部输出：{tail}", res.exit_code)
-        };
         return Err(CoreError::Win32 {
             api: "dism.exe",
             code: res.exit_code.max(1) as u32,
-            message: msg,
+            message: "系统组件存储清理未完成，请重启系统或稍后重试".to_string(),
         });
     }
 
     let summary = if res.exit_code == 3010 {
-        "WinSxS 组件存储清理完成，重启系统后完全生效".to_string()
+        "系统组件存储清理已完成，重启系统后完全生效".to_string()
     } else if reset_base {
-        "WinSxS 组件存储深度清理（ResetBase）已完成".to_string()
+        "系统组件存储深度清理已完成（历史更新将不再支持卸载）".to_string()
     } else {
-        "WinSxS 组件存储清理已完成".to_string()
+        "系统组件存储清理已完成".to_string()
     };
     Ok(WinSxSCleanReport {
         reset_base,
@@ -2243,7 +2207,7 @@ fn validate_driver_inf_path(inf_path: &Path) -> CoreResult<PathBuf> {
     if meta.file_type().is_symlink() || is_reparse_or_symlink(&clean) || !meta.is_file() {
         return Err(CoreError::ProtectedTarget {
             target: clean.to_string_lossy().into_owned(),
-            reason: "拒绝使用符号链接、重解析点或非普通文件恢复驱动".to_string(),
+            reason: "检测到快捷链接或特殊系统映射路径，为保护系统安全已拒绝操作".to_string(),
         });
     }
 
@@ -2256,7 +2220,7 @@ fn validate_driver_inf_path(inf_path: &Path) -> CoreResult<PathBuf> {
         if is_reparse_or_symlink(ancestor) {
             return Err(CoreError::ProtectedTarget {
                 target: ancestor.to_string_lossy().into_owned(),
-                reason: "驱动备份路径祖先目录包含重解析点，已拒绝".to_string(),
+                reason: "检测到快捷链接或特殊系统映射路径，为保护系统安全已拒绝操作".to_string(),
             });
         }
         cur = ancestor.parent();
@@ -2313,37 +2277,25 @@ pub fn restore_backed_up_driver(inf_path: &Path) -> CoreResult<String> {
 
         if res.exit_code != 0 && res.exit_code != 3010 {
             let combined = format!("{}\n{}", res.stderr.trim(), res.stdout.trim());
-            let detail = if !res.stderr.trim().is_empty() {
-                res.stderr.trim().to_string()
-            } else if !res.stdout.trim().is_empty() {
-                res.stdout.trim().to_string()
-            } else {
-                format!("pnputil 退出码 {}", res.exit_code)
-            };
             if matches!(res.exit_code, 5 | 740) || text_indicates_elevation_required(&combined) {
                 return Err(CoreError::Win32 {
                     api: "pnputil /add-driver",
                     code: 5,
-                    message: format!("需要管理员权限才能恢复驱动：{detail}"),
+                    message: "需要以管理员身份运行才能恢复驱动".to_string(),
                 });
             }
             return Err(CoreError::Win32 {
                 api: "pnputil /add-driver",
                 code: res.exit_code.max(1) as u32,
-                message: detail,
+                message: "恢复驱动失败，请以管理员身份运行后重试".to_string(),
             });
         }
 
-        let summary = res.stdout.trim();
-        if summary.is_empty() {
-            Ok(if res.exit_code == 3010 {
-                "驱动已恢复安装，重启系统后完全生效".to_string()
-            } else {
-                "驱动已恢复安装".to_string()
-            })
+        Ok(if res.exit_code == 3010 {
+            "驱动已恢复安装，重启系统后完全生效".to_string()
         } else {
-            Ok(summary.to_string())
-        }
+            "驱动已恢复安装".to_string()
+        })
     }
 }
 
@@ -2453,7 +2405,7 @@ pub fn inspect_windows_search_db(env: &dyn EnvProvider, threshold_bytes: u64) ->
                 requires_elevation: true,
                 access_status: SearchDbAccessStatus::RequiresElevation,
                 db_kind: SearchDbKind::None,
-                detail: Some(err.to_string()),
+                detail: Some("需要以管理员身份运行才能读取搜索索引文件".to_string()),
                 stale_backup_bytes: 0,
                 stale_backup_count: 0,
             };
@@ -2473,7 +2425,7 @@ pub fn inspect_windows_search_db(env: &dyn EnvProvider, threshold_bytes: u64) ->
                 stale_backup_count: 0,
             };
         }
-        Err(err) => {
+        Err(_) => {
             return SearchDbStatus {
                 path: db_path,
                 exists: false,
@@ -2483,7 +2435,7 @@ pub fn inspect_windows_search_db(env: &dyn EnvProvider, threshold_bytes: u64) ->
                 requires_elevation: false,
                 access_status: SearchDbAccessStatus::Error,
                 db_kind: SearchDbKind::None,
-                detail: Some(err.to_string()),
+                detail: Some("读取搜索索引文件状态失败".to_string()),
                 stale_backup_bytes: 0,
                 stale_backup_count: 0,
             };
@@ -2537,7 +2489,7 @@ pub fn inspect_windows_search_db(env: &dyn EnvProvider, threshold_bytes: u64) ->
                 requires_elevation: true,
                 access_status: SearchDbAccessStatus::RequiresElevation,
                 db_kind: SearchDbKind::WindowsDb,
-                detail: Some(err.to_string()),
+                detail: Some("需要以管理员身份运行才能读取搜索索引文件".to_string()),
                 stale_backup_bytes,
                 stale_backup_count,
             };
@@ -2568,7 +2520,7 @@ pub fn inspect_windows_search_db(env: &dyn EnvProvider, threshold_bytes: u64) ->
             requires_elevation: true,
             access_status: SearchDbAccessStatus::RequiresElevation,
             db_kind: SearchDbKind::WindowsEdb,
-            detail: Some(err.to_string()),
+            detail: Some("需要以管理员身份运行才能读取搜索索引文件".to_string()),
             stale_backup_bytes,
             stale_backup_count,
         },
@@ -2639,7 +2591,8 @@ pub trait SearchIndexRebuildBackend: Send + Sync {
             if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
                 return Err(CoreError::ProtectedTarget {
                     target: path.to_string_lossy().into_owned(),
-                    reason: "拒绝删除重解析点备份文件".to_string(),
+                    reason: "检测到快捷链接或特殊系统映射路径，为保护系统安全已拒绝操作"
+                        .to_string(),
                 });
             }
         }
@@ -3063,7 +3016,7 @@ fn rebuild_windows_search_index_inner(
     if is_reparse_or_symlink(db_path) {
         return Err(CoreError::ProtectedTarget {
             target: db_path.to_string_lossy().into_owned(),
-            reason: "拒绝操作符号链接或重解析点索引文件".to_string(),
+            reason: "检测到快捷链接或特殊系统映射路径，为保护系统安全已拒绝操作".to_string(),
         });
     }
     if backend.is_wsearch_disabled()? {
@@ -3107,7 +3060,8 @@ fn rebuild_windows_search_index_inner(
                         let _ = backend.start_wsearch_service();
                         return Err(CoreError::ProtectedTarget {
                             target: comp_src.to_string_lossy().into_owned(),
-                            reason: "拒绝重命名符号链接或重解析点索引伴随文件".to_string(),
+                            reason: "检测到快捷链接或特殊系统映射路径，为保护系统安全已拒绝操作"
+                                .to_string(),
                         });
                     }
                     let comp_dst = db_path.with_file_name(format!("{comp_name}.{tag}.bak"));
@@ -3120,7 +3074,7 @@ fn rebuild_windows_search_index_inner(
                             return Err(CoreError::Win32 {
                                 api: "rebuild_windows_search_index",
                                 code: 5,
-                                message: format!("需要管理员权限才能重建搜索索引（伴随文件重命名被拒绝）：{err}"),
+                                message: "需要以管理员身份运行才能重建搜索索引".to_string(),
                             });
                         }
                         return Ok(SearchIndexRebuildReport {
@@ -3531,9 +3485,9 @@ pub fn disable_this_pc_entries_with_backup(
     }
     let reg_bytes = encode_reg_backup_utf16le_bom(&reg_text);
     atomic_write_bytes(backup_path, &reg_bytes)?;
-    let meta = fs::metadata(backup_path).map_err(|e| CoreError::Snapshot {
+    let meta = fs::metadata(backup_path).map_err(|_| CoreError::Snapshot {
         path: backup_path.to_path_buf(),
-        reason: e.to_string(),
+        reason: "验证注册表备份文件失败".to_string(),
     })?;
     if meta.len() == 0 {
         return Err(CoreError::Snapshot {
@@ -3550,11 +3504,22 @@ pub fn disable_this_pc_entries_with_backup(
         match backend.disable_entry(entry) {
             Ok(()) => disabled_count += 1,
             Err(err) => {
-                if error_indicates_permission_denied(&err) {
+                let is_perm = error_indicates_permission_denied(&err);
+                if is_perm {
                     permission_denied_count += 1;
                 }
                 failed_count += 1;
-                errors.push(format!("{}: {err}", entry.clsid));
+                let item_name = if entry.display_name.trim().is_empty() {
+                    "未知系统图标"
+                } else {
+                    entry.display_name.trim()
+                };
+                let reason_text = if is_perm {
+                    "权限不足，请以管理员身份运行后重试"
+                } else {
+                    "隐藏失败，请稍后重试"
+                };
+                errors.push(format!("{item_name}：{reason_text}"));
             }
         }
     }
@@ -5138,10 +5103,13 @@ The operation completed successfully.
 
         let noisy_bad = "line1\n\x07line2\nline3\nline4\nline5\nline6\nline7\nline8_final_err\n";
         let err_msg = parse_dism_component_store_output(noisy_bad).unwrap_err().to_string();
-        assert!(err_msg.contains("line8_final_err"));
-        assert!(err_msg.contains("line3"));
-        assert!(!err_msg.contains("line1"));
-        assert!(!err_msg.contains('\x07'));
+        assert!(err_msg.contains("系统组件存储分析失败"));
+        assert!(!err_msg.contains("line8_final_err"));
+        let noisy_tail = format_diagnostic_tail(noisy_bad, "");
+        assert!(noisy_tail.contains("line8_final_err"));
+        assert!(noisy_tail.contains("line3"));
+        assert!(!noisy_tail.contains("line1"));
+        assert!(!noisy_tail.contains('\x07'));
 
         let long_bad = (0..10).map(|i| format!("err_{i}_") + &"x".repeat(80)).collect::<Vec<_>>().join("\n");
         let tail = format_diagnostic_tail(&long_bad, "");

@@ -52,6 +52,7 @@ export const DISABLE_REASON_LABELS: Record<string, string> = {
   ProgrammaticAccessOnly: '仅限程序调用（已隐藏）',
   LegacyDisable: '传统方式停用',
   '系统默认隐藏': '系统默认隐藏',
+  '系统默认隐藏（只读门控）': '系统默认隐藏',
   '位于禁用容器': '已移至停用分组',
   'CLSID 已前置减号禁用': '已标记停用',
 };
@@ -311,27 +312,22 @@ export function formatDiskFallbackReason(
   kind: DiskFallbackKind | null | undefined,
   reason: string,
 ): string {
-  const cleanReason = reason.trim();
-  if (kind === 'mft_cross_check') {
-    return cleanReason
-      ? `高速索引结果与目录校验差异较大，已自动切换为常规扫描（${cleanReason}）`
-      : '高速索引结果与目录校验差异较大，已自动切换为常规扫描';
-  }
-  if (kind === 'mft_error') {
-    return cleanReason
-      ? `高速扫描遇到异常，已自动切换为常规扫描（${cleanReason}）`
-      : '高速扫描遇到异常，已自动切换为常规扫描';
-  }
   if (kind === 'permission_denied') {
-    return '当前权限不足，已自动切换为常规扫描（开启管理员运行可更快分析）';
+    return '当前为普通权限模式，已自动使用常规扫描；如需更快读取全盘索引，请以管理员身份运行。';
   }
   if (kind === 'not_ntfs') {
-    return '目标分区不是 NTFS 文件系统，已使用常规扫描';
+    return '目标分区不是 NTFS 文件系统，已自动使用常规扫描。';
   }
   if (kind === 'subdirectory') {
-    return '子目录分析已自动使用常规扫描';
+    return '当前分析的是子目录，已自动使用常规扫描。';
   }
-  const low = cleanReason.toLowerCase();
+  if (kind === 'mft_cross_check') {
+    return '高速索引结果与目录校验存在差异，已自动切换为常规扫描以确保结果准确。';
+  }
+  if (kind === 'mft_error') {
+    return '高速索引扫描未能完成，已自动切换为常规扫描。';
+  }
+  const low = reason.trim().toLowerCase();
   if (
     low.includes('elevation') ||
     low.includes('admin') ||
@@ -339,24 +335,176 @@ export function formatDiskFallbackReason(
     low.includes('access is denied') ||
     low.includes('permission')
   ) {
-    return '当前权限不足，已自动切换为常规扫描（开启管理员运行可更快分析）';
+    return '当前为普通权限模式，已自动使用常规扫描；如需更快读取全盘索引，请以管理员身份运行。';
   }
   if (low.includes('ntfs') || low.includes('filesystem') || low.includes('file system')) {
-    return '目标分区不是 NTFS 文件系统，已使用常规扫描';
+    return '目标分区不是 NTFS 文件系统，已自动使用常规扫描。';
   }
   if (low.includes('subdirectory') || low.includes('not a volume') || low.includes('root')) {
-    return '子目录分析已自动使用常规扫描';
+    return '当前分析的是子目录，已自动使用常规扫描。';
   }
-  return cleanReason
-    ? `已自动切换为常规目录扫描模式（${cleanReason}）`
-    : '已自动切换为常规目录扫描模式';
+  if (low.includes('cross') || low.includes('mismatch') || low.includes('verify')) {
+    return '高速索引结果与目录校验存在差异，已自动切换为常规扫描以确保结果准确。';
+  }
+  if (low.includes('mft') || low.includes('error') || low.includes('fail')) {
+    return '高速索引扫描未能完成，已自动切换为常规扫描。';
+  }
+  return '已自动切换为常规目录扫描模式。';
+}
+
+const RAW_TECH_DETAIL_RE =
+  /\b(?:Win32|NTSTATUS|HRESULT|IOCTL|CreateFileW|DeviceIoControl|RegOpenKeyExW|RegCreateKeyExW|RegSetValueExW|RegDeleteTreeW|RegDeleteValueW|OpenServiceW|ChangeServiceConfigW|ShellExecuteW|E_FAIL|E_ACCESSDENIED|ERROR_[A-Z0-9_]+|STATUS_[A-Z0-9_]+|os error \d+|exit code|stderr|stdout|reparse|symlink|junction)\b|\b0x[0-9a-f]{4,}\b|\\\\\.\\|错误码\s*\d+|退出码\s*-?\d+|\bat\s+[\w.$<>]+\s*\(|panicked at|stack backtrace/i;
+
+/** Filters low-level technical error details into safe, plain-Chinese text for end users. */
+export function sanitizeUserDetail(
+  raw: string | null | undefined,
+  fallback = '操作未能完成，请稍后重试',
+): string {
+  const trimmed = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!trimmed) return '';
+  const hasChinese = /[\u4e00-\u9fff]/.test(trimmed);
+  if (hasChinese && !RAW_TECH_DETAIL_RE.test(trimmed)) {
+    return trimmed;
+  }
+  const low = trimmed.toLowerCase();
+  if (
+    /access is denied|permission denied|privilege|elevation|0x80070005|0x800702e4|0xc0000061|0xc0000022|error 5\b|错误码\s*5\b|错误码\s*740\b|权限不足|拒绝访问|管理员/.test(
+      low,
+    )
+  ) {
+    return '权限不足，请以管理员身份运行后重试';
+  }
+  if (/reparse|symlink|junction|符号链接/.test(low)) {
+    return '检测到快捷链接或特殊系统映射，已安全跳过';
+  }
+  if (/cloud|placeholder|offline|recall/.test(low)) {
+    return '检测到云端未下载文件，已安全跳过';
+  }
+  if (
+    /sharing violation|being used by another process|locked|error 32\b|error 33\b|错误码\s*32\b|错误码\s*33\b|占用/.test(
+      low,
+    )
+  ) {
+    return '文件正被其他程序占用，请关闭相关程序后再试';
+  }
+  if (/protected|unsafe path|受保护|禁止删除/.test(low)) {
+    return '属于系统受保护项目，已安全跳过';
+  }
+  if (
+    /not found|cannot find|does not exist|error 2\b|error 3\b|错误码\s*2\b|错误码\s*3\b|不存在/.test(
+      low,
+    )
+  ) {
+    return '目标项目已不存在或已被移除';
+  }
+  if (/not empty|不为空/.test(low)) {
+    return '目录内仍有受保护或被占用的文件，暂未移除';
+  }
+  if (/already exists|error 183\b|已存在/.test(low)) {
+    return '目标位置已存在同名项目，已取消操作';
+  }
+  if (/cancel|已取消/.test(low)) {
+    return '操作已取消';
+  }
+  if (/timeout|timed out|network|connect|dns|ssl|http|超时|网络/.test(low)) {
+    return '网络连接异常或请求超时，请检查网络后重试';
+  }
+  if (/installer|winget|1603|1618|exit code|退出码/.test(low)) {
+    return '安装程序未能完成，请关闭正在运行的软件或手动安装后重试';
+  }
+  if (/no space|disk full|磁盘空间不足/.test(low)) {
+    return '磁盘空间不足，请先释放部分空间后再试';
+  }
+  return fallback;
+}
+
+const INTERNAL_RULE_PREFIX_LABELS: Record<string, string> = {
+  system: '正在检查系统临时文件…',
+  browser: '正在检查浏览器缓存…',
+  ai: '正在检查 AI 工具缓存…',
+  dev: '正在检查开发工具缓存…',
+  game: '正在检查游戏启动器缓存…',
+  app: '正在检查桌面应用缓存…',
+  social: '正在检查社交软件缓存…',
+  disk: '正在分析磁盘空间占用…',
+  registry: '正在检查失效注册表记录…',
+  optimizer: '正在扫描后台自启项目…',
+  uninstaller: '正在扫描软件残留项…',
+  winget: '正在检测软件更新…',
+  dism: '正在处理系统组件存储…',
+};
+
+/** Translates raw device paths or internal task tokens into friendly progress labels. */
+export function formatTaskCurrentPath(raw: string | null | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '';
+
+  const driveOnlyMatch = trimmed.match(/^\\\\\.\\([a-zA-Z]:)\\?$/);
+  if (driveOnlyMatch) {
+    return `${driveOnlyMatch[1].toUpperCase()} 盘`;
+  }
+  const drivePathMatch = trimmed.match(/^\\\\\.\\([a-zA-Z]:)\\(.+)$/);
+  if (drivePathMatch) {
+    return `${drivePathMatch[1].toUpperCase()}\\${drivePathMatch[2]}`;
+  }
+  const physicalDriveMatch = trimmed.match(/^\\\\\.\\PhysicalDrive(\d+)$/i);
+  if (physicalDriveMatch) {
+    return `物理磁盘 ${physicalDriveMatch[1]}`;
+  }
+  if (trimmed.startsWith('\\\\.\\')) {
+    return '正在读取磁盘信息…';
+  }
+
+  const low = trimmed.toLowerCase();
+  if (low.startsWith('health_check:')) {
+    if (low.includes('junk') || low.includes('clean')) {
+      return '正在检查系统与浏览器垃圾…';
+    }
+    if (low.includes('social')) {
+      return '正在检查社交软件缓存…';
+    }
+    if (low.includes('ai')) {
+      return '正在检查 AI 工具缓存…';
+    }
+    if (low.includes('browser')) {
+      return '正在扫描浏览器扩展…';
+    }
+    if (low.includes('startup')) {
+      return '正在检查开机自启项目…';
+    }
+    if (low.includes('system') || low.includes('maintenance')) {
+      return '正在检查系统维护项…';
+    }
+    if (low.includes('update') || low.includes('winget')) {
+      return '正在检查软件更新…';
+    }
+    return '正在汇总体检项目…';
+  }
+
+  const hasChinese = /[\u4e00-\u9fff]/.test(trimmed);
+  if (!hasChinese) {
+    if (RAW_TECH_DETAIL_RE.test(trimmed)) {
+      return '正在处理中…';
+    }
+    const dotPrefixMatch = low.match(/^([a-z]+)\.[a-z0-9_.-]+$/);
+    if (dotPrefixMatch) {
+      return INTERNAL_RULE_PREFIX_LABELS[dotPrefixMatch[1]] ?? '正在处理中…';
+    }
+    if (!/[\\/]/.test(trimmed) && /^[a-z][a-z0-9]*[_:][a-z0-9_:-]+$/i.test(trimmed)) {
+      return '正在处理中…';
+    }
+  } else if (RAW_TECH_DETAIL_RE.test(trimmed)) {
+    return '正在处理中…';
+  }
+
+  return trimmed;
 }
 
 /** Maps low-level English leftover cleanup error strings into plain Chinese reasons. */
 export function formatLeftoverFailureReason(raw: string): string {
   if (
     /[\u4e00-\u9fff]/.test(raw) &&
-    !/access is denied|reparse|sharing violation|protected target|being used by another process/i.test(
+    !/access is denied|reparse|sharing violation|protected target|being used by another process|Win32|NTSTATUS|HRESULT|0x[0-9a-f]{4,}|\\\\\.\\|错误码\s*\d+/i.test(
       raw,
     )
   ) {
@@ -368,10 +516,10 @@ export function formatLeftoverFailureReason(raw: string): string {
     low.includes('reparse point') ||
     low.includes('symlink')
   ) {
-    return '检测到快捷链接或系统重解析点，已安全跳过';
+    return '检测到快捷链接或特殊系统映射，已安全跳过';
   }
   if (low.includes('access is denied') || low.includes('permission denied') || low.includes('error 5')) {
-    return '权限不足，请开启管理员运行后再试';
+    return '权限不足，请以管理员身份运行后再试';
   }
   if (low.includes('sharing violation') || low.includes('being used by another process') || low.includes('locked')) {
     return '文件正被其他程序占用，请关闭相关程序后再试';

@@ -253,7 +253,7 @@ impl FileDeleter for ScopedPermanentDeleter {
                 if meta.file_type().is_symlink() || is_disallowed_reparse_point(canonical)? {
                     return Err(CoreError::ProtectedTarget {
                         target: canonical.to_string_lossy().into_owned(),
-                        reason: "检测到符号链接或重解析点，拒绝删除".to_string(),
+                        reason: "检测到快捷链接或特殊系统映射，已安全跳过".to_string(),
                     });
                 }
                 fs::remove_file(canonical)?;
@@ -302,7 +302,7 @@ impl FileDeleter for RecycleBinDeleter {
         }
         results
             .into_iter()
-            .map(|o| o.unwrap_or_else(|| Err(CoreError::Other("missing batch result".to_string()))))
+            .map(|o| o.unwrap_or_else(|| Err(CoreError::Other("回收站任务异常中断，请重试".to_string()))))
             .collect()
     }
 
@@ -444,12 +444,12 @@ impl BatchDeleteSession for StaRecycleSession {
             .is_err()
         {
             return (0..canonical_paths.len())
-                .map(|_| Err(CoreError::Other("STA recycle worker disconnected".to_string())))
+                .map(|_| Err(CoreError::Other("回收站任务异常中断，请重试".to_string())))
                 .collect();
         }
         reply_rx.recv().unwrap_or_else(|_| {
             (0..canonical_paths.len())
-                .map(|_| Err(CoreError::Other("STA recycle worker terminated".to_string())))
+                .map(|_| Err(CoreError::Other("回收站任务异常中断，请重试".to_string())))
                 .collect()
         })
     }
@@ -457,7 +457,7 @@ impl BatchDeleteSession for StaRecycleSession {
     fn delete_prevalidated_single(&mut self, canonical_path: &Path) -> CoreResult<()> {
         self.delete_prevalidated_batch(&[canonical_path.to_path_buf()])
             .pop()
-            .unwrap_or_else(|| Err(CoreError::Other("empty STA recycle response".to_string())))
+            .unwrap_or_else(|| Err(CoreError::Other("回收站任务异常中断，请重试".to_string())))
     }
 }
 
@@ -466,7 +466,7 @@ fn move_to_recycle_bin_impl(path: &Path) -> CoreResult<()> {
     let mut results = move_batch_to_recycle_bin_impl(std::slice::from_ref(&path.to_path_buf()));
     results
         .pop()
-        .unwrap_or_else(|| Err(CoreError::Other("empty recycle bin batch result".to_string())))
+        .unwrap_or_else(|| Err(CoreError::Other("回收站任务异常中断，请重试".to_string())))
 }
 
 #[cfg(windows)]
@@ -517,7 +517,7 @@ fn move_batch_to_recycle_bin_impl(paths: &[PathBuf]) -> Vec<CoreResult<()>> {
         return match handle.join() {
             Ok(res) => res,
             Err(_) => (0..paths.len())
-                .map(|_| Err(CoreError::Other("STA recycle worker panicked".to_string())))
+                .map(|_| Err(CoreError::Other("回收站任务异常中断，请重试".to_string())))
                 .collect(),
         };
     }
@@ -606,7 +606,7 @@ fn perform_ifileoperation_recycle_batch(paths: &[PathBuf]) -> Vec<CoreResult<()>
             Err(e) => per_item.push(Some(Err(CoreError::Com {
                 api: "SHCreateItemFromParsingName",
                 hresult: e.code().0 as u32,
-                message: format!("failed to bind '{}' ({})", path.display(), e.message()),
+                message: "无法定位目标文件，未能移入回收站".to_string(),
             }))),
         }
     }
@@ -640,24 +640,19 @@ fn perform_ifileoperation_recycle_batch(paths: &[PathBuf]) -> Vec<CoreResult<()>
                     Err(e) => Err(CoreError::Io(e)),
                     Ok(_) => {
                         if aborted {
-                            Err(CoreError::Other(format!(
-                                "IFileOperation Recycle Bin move aborted for '{}'",
-                                paths[idx].display()
-                            )))
+                            Err(CoreError::Other(
+                                "移入回收站被系统中断或取消".to_string(),
+                            ))
                         } else if is_file_locked(&paths[idx]) {
                             Err(CoreError::Win32 {
                                 api: "IFileOperation::PerformOperations",
                                 code: 32,
-                                message: format!(
-                                    "file remained locked after Recycle Bin move: '{}'",
-                                    paths[idx].display()
-                                ),
+                                message: "文件正被其他程序占用，未能移入回收站".to_string(),
                             })
                         } else {
-                            Err(CoreError::Other(format!(
-                                "file still exists after IFileOperation Recycle Bin move: '{}'",
-                                paths[idx].display()
-                            )))
+                            Err(CoreError::Other(
+                                "文件可能仍被占用，未能移入回收站".to_string(),
+                            ))
                         }
                     }
                 })
@@ -1300,7 +1295,7 @@ fn scan_single_rule(
                     rule_id: rule.id.clone(),
                     path: validated.to_string_lossy().into_owned(),
                     reason: SkipReason::MissingTarget,
-                    detail: "target path does not exist".to_string(),
+                    detail: "目标路径不存在".to_string(),
                 });
                 continue;
             }
@@ -1309,8 +1304,7 @@ fn scan_single_rule(
                     rule_id: rule.id.clone(),
                     path: validated.to_string_lossy().into_owned(),
                     reason: SkipReason::SymlinkOrReparsePoint,
-                    detail: "skipped rule root or ancestor that is a symlink or junction"
-                        .to_string(),
+                    detail: "检测到快捷链接或特殊系统映射，已安全跳过".to_string(),
                 });
                 continue;
             }
@@ -1359,7 +1353,7 @@ fn scan_single_rule(
                         rule_id: rule.id.clone(),
                         path: entry.path().to_string_lossy().into_owned(),
                         reason: SkipReason::SymlinkOrReparsePoint,
-                        detail: "skipped symlink".to_string(),
+                        detail: "检测到快捷链接或特殊系统映射，已安全跳过".to_string(),
                     });
                     continue;
                 }
@@ -1385,7 +1379,7 @@ fn scan_single_rule(
                         rule_id: rule.id.clone(),
                         path: entry.path().to_string_lossy().into_owned(),
                         reason: SkipReason::ProtectedPath,
-                        detail: "protected system path or IM chat database".to_string(),
+                        detail: "属于受保护的系统目录或聊天记录数据库，已安全跳过".to_string(),
                     });
                     continue;
                 }
@@ -1431,9 +1425,7 @@ fn scan_single_rule(
                             rule_id: rule.id.clone(),
                             path: entry.path().to_string_lossy().into_owned(),
                             reason: SkipReason::CloudPlaceholder,
-                            detail: format!(
-                                "skipped offline/cloud placeholder (attrs=0x{attrs:08X})"
-                            ),
+                            detail: "云端未下载文件已保护跳过".to_string(),
                         });
                         continue;
                     }
@@ -1444,7 +1436,7 @@ fn scan_single_rule(
                             rule_id: rule.id.clone(),
                             path: entry.path().to_string_lossy().into_owned(),
                             reason: SkipReason::SymlinkOrReparsePoint,
-                            detail: "skipped disallowed reparse point file".to_string(),
+                            detail: "检测到快捷链接或特殊系统映射，已安全跳过".to_string(),
                         });
                         continue;
                     }
@@ -1583,10 +1575,9 @@ pub fn execute_clean_with_options(
     }
     let strategy = deleter.strategy();
     if options.strategy != strategy {
-        return Err(CoreError::Other(format!(
-            "清理策略与执行器不一致（请求 {:?}，执行器 {:?}）",
-            options.strategy, strategy
-        )));
+        return Err(CoreError::Other(
+            "清理方式与当前执行器不匹配，请重试".to_string(),
+        ));
     }
 
     let mut acc = CleanExecState {
@@ -1628,7 +1619,7 @@ pub fn execute_clean_with_options(
 
             if protected_blocked {
                 acc.skipped_protected_files += 1;
-                let detail = "Protected-risk item can never be bypassed or deleted".to_string();
+                let detail = "该项属于永久受保护目标，已安全跳过".to_string();
                 acc.skipped.push(SkippedEntry {
                     rule_id: eff_rule_id.clone(),
                     path: item.path.to_string_lossy().into_owned(),
@@ -1673,8 +1664,7 @@ pub fn execute_clean_with_options(
 
             if caution_blocked {
                 acc.skipped_protected_files += 1;
-                let detail =
-                    "Caution-tier item requires explicit allow_caution confirmation".to_string();
+                let detail = "该项需手动确认后才可清理，已安全跳过".to_string();
                 acc.skipped.push(SkippedEntry {
                     rule_id: eff_rule_id.clone(),
                     path: item.path.to_string_lossy().into_owned(),
@@ -2367,20 +2357,20 @@ pub fn clean_registry_orphans_with_backup(
     if payload.len() <= 2 {
         return Err(CoreError::Snapshot {
             path: backup_path.to_path_buf(),
-            reason: "generated .reg backup is empty".to_string(),
+            reason: "生成的注册表备份内容为空".to_string(),
         });
     }
 
     atomic_write_bytes(backup_path, &payload)?;
 
-    let meta = fs::metadata(backup_path).map_err(|e| CoreError::Snapshot {
+    let meta = fs::metadata(backup_path).map_err(|_| CoreError::Snapshot {
         path: backup_path.to_path_buf(),
-        reason: format!("failed to verify written .reg backup: {e}"),
+        reason: "注册表备份文件校验失败，请重试".to_string(),
     })?;
     if meta.len() == 0 {
         return Err(CoreError::Snapshot {
             path: backup_path.to_path_buf(),
-            reason: "verified .reg backup file is empty".to_string(),
+            reason: "生成的注册表备份文件为空".to_string(),
         });
     }
 
@@ -2393,7 +2383,8 @@ pub fn clean_registry_orphans_with_backup(
         match backend.delete_orphan_entry(entry) {
             Ok(()) => deleted_count += 1,
             Err(err) => {
-                if error_indicates_permission_denied(&err) {
+                let is_perm = error_indicates_permission_denied(&err);
+                if is_perm {
                     permission_denied_count += 1;
                 }
                 failed_count += 1;
@@ -2401,7 +2392,12 @@ pub fn clean_registry_orphans_with_backup(
                     Some(v) if !v.is_empty() => format!("{}\\{v}", entry.subkey),
                     _ => entry.subkey.clone(),
                 };
-                errors.push(format!("{item_label}: {err}"));
+                let reason_text = if is_perm {
+                    "权限不足，请以管理员身份运行后重试"
+                } else {
+                    "清理失败，请稍后重试"
+                };
+                errors.push(format!("{item_label}：{reason_text}"));
             }
         }
     }
@@ -3110,7 +3106,7 @@ impl RegistryOrphanBackend for WindowsRegistryOrphanBackend {
         let Some(ref val_name) = entry.value_name else {
             return Err(CoreError::ProtectedTarget {
                 target: entry.subkey.clone(),
-                reason: "refusing to delete key without explicit value_name".to_string(),
+                reason: "拒绝删除未指定具体名称的注册表项".to_string(),
             });
         };
         let subkey_w = to_wide(&entry.subkey);
@@ -3128,7 +3124,7 @@ impl RegistryOrphanBackend for WindowsRegistryOrphanBackend {
             return Err(CoreError::Win32 {
                 api: "RegOpenKeyExW",
                 code: rc.0,
-                message: format!("failed to open '{}'", entry.subkey),
+                message: "无法打开该注册表项，请确认已以管理员身份运行".to_string(),
             });
         }
         let guard = KeyGuard(hkey);
@@ -3138,7 +3134,7 @@ impl RegistryOrphanBackend for WindowsRegistryOrphanBackend {
             return Err(CoreError::Win32 {
                 api: "RegDeleteValueW",
                 code: drc.0,
-                message: format!("failed to delete registry value '{val_name}'"),
+                message: "无法删除该注册表项，请确认已以管理员身份运行".to_string(),
             });
         }
         Ok(())

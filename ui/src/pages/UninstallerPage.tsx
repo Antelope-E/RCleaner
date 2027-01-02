@@ -325,7 +325,7 @@ export function UninstallerPage() {
                 </span>
               </div>
               <div className="mt-0.5 text-[11px] opacity-80">
-                请留意任务栏官方卸载向导或 UAC 弹窗
+                请留意任务栏的官方卸载窗口或系统权限确认提示
               </div>
             </div>
           </div>

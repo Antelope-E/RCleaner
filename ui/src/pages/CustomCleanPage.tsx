@@ -56,7 +56,11 @@ import {
   formatSocialCategory,
 } from '../components/EmptyState';
 import { OutcomeBadge, ProtectedLockBadge, RiskBadge } from '../components/RiskBadge';
-import { DELETE_STRATEGY_LABELS, REGISTRY_SCOPE_OPTIONS } from '../i18n/labels';
+import {
+  DELETE_STRATEGY_LABELS,
+  REGISTRY_SCOPE_OPTIONS,
+  sanitizeUserDetail,
+} from '../i18n/labels';
 import {
   clearCustomCleanInFlightTab,
   invalidatePageCache,
@@ -1330,7 +1334,7 @@ export function CustomCleanPage() {
                 ) : null}
                 {wuSkip ? (
                   <div className="rc-banner-warn px-2.5 py-1.5 text-[11px]">
-                    {wuSkip.detail}
+                    {sanitizeUserDetail(wuSkip.detail, '系统更新正在进行中，已安全跳过')}
                   </div>
                 ) : null}
                 {rule.matched_files.length > 0 ? (
@@ -1369,7 +1373,7 @@ export function CustomCleanPage() {
                   </div>
                 ) : !wuSkip && rule.skipped.length > 0 ? (
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    本次跳过 {rule.skipped.length} 项（{rule.skipped[0]?.detail || '已安全跳过'}）
+                    本次跳过 {rule.skipped.length} 项（{sanitizeUserDetail(rule.skipped[0]?.detail, '已安全跳过') || '已安全跳过'}）
                   </div>
                 ) : null}
                 {rule.matched_files.length > limit ? (
@@ -2307,7 +2311,7 @@ export function CustomCleanPage() {
                   <ul className="rc-num max-h-24 list-inside list-disc space-y-0.5 overflow-y-auto">
                     {regCleanReport.errors.map((line, idx) => (
                       <li key={`${idx}-${line}`} className="break-all">
-                        {line}
+                        {sanitizeUserDetail(line, '该记录未能清理，请确认权限后重试')}
                       </li>
                     ))}
                   </ul>

@@ -16,6 +16,7 @@ import { EmptyState, formatBytes } from '../components/EmptyState';
 import {
   formatFriendlyAppName,
   IMPACT_LEVEL_LABELS,
+  sanitizeUserDetail,
   SLEEPING_SOURCE_LABELS,
   STARTUP_SOURCE_LABELS,
 } from '../i18n/labels';
@@ -103,14 +104,19 @@ function extractErrorDetails(err: unknown): string[] {
   if (!payload?.details) return [];
   const raw = payload.details.details;
   if (Array.isArray(raw)) {
-    return raw.map(String).filter(Boolean);
+    return raw
+      .map((item) => sanitizeUserDetail(String(item), '部分项目操作未能完成，请重试'))
+      .filter(Boolean);
   }
   if (typeof raw === 'string' && raw.trim()) {
-    return [raw.trim()];
+    const clean = sanitizeUserDetail(raw, '部分项目操作未能完成，请重试');
+    return clean ? [clean] : [];
   }
-  return Object.entries(payload.details)
-    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.map(String).join(', ') : String(v)}`)
-    .filter(Boolean);
+  if (typeof payload.details.reason === 'string' && payload.details.reason.trim()) {
+    const clean = sanitizeUserDetail(payload.details.reason, '部分项目操作未能完成，请重试');
+    return clean ? [clean] : [];
+  }
+  return [];
 }
 
 export function OptimizerPage() {
@@ -158,7 +164,12 @@ export function OptimizerPage() {
       const report = await sleepOptimizerApp(card.app_id);
       if (report.failed_items.length > 0) {
         if (mountedRef.current) {
-          setFailureDetails(report.failed_items.map(([id, msg]) => `${id}: ${msg}`));
+          setFailureDetails(
+            report.failed_items.map(([id, msg]) => {
+              const name = formatFriendlyAppName(id.split(':').pop() ?? id);
+              return `${name}：${sanitizeUserDetail(msg, '未能暂停，请重试')}`;
+            }),
+          );
         }
         pushToast(
           'warning',
@@ -202,7 +213,10 @@ export function OptimizerPage() {
           setFailureDetails(
             report.outcomes
               .filter((o) => !o.succeeded)
-              .map((o) => `${o.item_id}: ${o.error ?? '恢复失败'}`),
+              .map((o) => {
+                const name = formatFriendlyAppName(o.item_id.split(':').pop() ?? o.item_id);
+                return `${name}：${sanitizeUserDetail(o.error ?? '恢复失败', '恢复失败，请重试')}`;
+              }),
           );
         }
         pushToast(
@@ -246,7 +260,10 @@ export function OptimizerPage() {
           const lines: string[] = [];
           for (const r of reports) {
             for (const o of r.outcomes) {
-              if (!o.succeeded) lines.push(`${o.item_id}: ${o.error ?? '恢复失败'}`);
+              if (!o.succeeded) {
+                const name = formatFriendlyAppName(o.item_id.split(':').pop() ?? o.item_id);
+                lines.push(`${name}：${sanitizeUserDetail(o.error ?? '恢复失败', '恢复失败，请重试')}`);
+              }
             }
           }
           setFailureDetails(lines);
@@ -372,7 +389,7 @@ export function OptimizerPage() {
           <ul className="mt-1 max-h-28 list-inside list-disc space-y-0.5 overflow-y-auto text-[11px]">
             {failureDetails.map((line, idx) => (
               <li key={`${idx}-${line}`} className="break-all">
-                {line}
+                {sanitizeUserDetail(line, '部分项目操作未能完成，请重试')}
               </li>
             ))}
           </ul>

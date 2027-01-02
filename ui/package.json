@@ -1,7 +1,7 @@
 {
   "name": "rcleaner-ui",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "GPL-3.0-only",
   "description": "Lightweight local Windows system cleanup and maintenance utility",
   "repository": "https://github.com/Antelope-E/RCleaner",

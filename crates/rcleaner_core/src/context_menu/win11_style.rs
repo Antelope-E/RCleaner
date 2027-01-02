@@ -98,6 +98,15 @@ fn ensure_win11_or_later(is_win11_or_later: bool) -> CoreResult<()> {
     Ok(())
 }
 
+#[cfg(any(windows, test))]
+fn format_win11_style_error_message(code: u32, fallback: &str) -> String {
+    if matches!(code, 5 | 740 | 0x8007_0005 | 0x8007_02E4) {
+        "没有权限切换右键菜单样式，请以管理员身份运行后重试".to_string()
+    } else {
+        fallback.to_string()
+    }
+}
+
 /// Switches between the Windows 11 classic context menu (`enabled = true`) and modern menu
 /// (`enabled = false`) via pure `HKCU` edits without killing `explorer.exe`.
 pub fn set_win11_classic_menu_enabled(enabled: bool) -> CoreResult<Win11ClassicMenuStatus> {
@@ -125,12 +134,12 @@ pub fn set_win11_classic_menu_enabled(enabled: bool) -> CoreResult<Win11ClassicM
             .map_err(|code| CoreError::Win32 {
                 api: "RegCreateKeyExW(Win11ClassicMenu)",
                 code,
-                message: format!("启用经典右键菜单失败（错误码 {code}）"),
+                message: format_win11_style_error_message(code, "启用经典右键菜单失败，请重试"),
             })?;
             set_reg_sz(guard.0, None, "").map_err(|code| CoreError::Win32 {
                 api: "RegSetValueExW(Win11ClassicMenu)",
                 code,
-                message: format!("写入经典右键菜单配置失败（错误码 {code}）"),
+                message: format_win11_style_error_message(code, "写入经典右键菜单配置失败，请重试"),
             })?;
         } else {
             let inproc_exists = match open_reg_key(
@@ -150,13 +159,19 @@ pub fn set_win11_classic_menu_enabled(enabled: bool) -> CoreResult<Win11ClassicM
                             .map_err(|code| CoreError::Win32 {
                                 api: "RegDeleteTreeW(Win11ClassicMenu)",
                                 code,
-                                message: format!("移除经典右键菜单配置项失败（错误码 {code}）"),
+                                message: format_win11_style_error_message(
+                                    code,
+                                    "恢复默认右键菜单样式失败，请重试",
+                                ),
                             })?;
                     } else {
                         delete_reg_value(guard.0, None).map_err(|code| CoreError::Win32 {
                             api: "RegDeleteValueW(Win11ClassicMenu)",
                             code,
-                            message: format!("清除经典右键菜单默认配置失败（错误码 {code}）"),
+                            message: format_win11_style_error_message(
+                                code,
+                                "恢复默认右键菜单样式失败，请重试",
+                            ),
                         })?;
                     }
                     true
@@ -166,7 +181,10 @@ pub fn set_win11_classic_menu_enabled(enabled: bool) -> CoreResult<Win11ClassicM
                     return Err(CoreError::Win32 {
                         api: "RegOpenKeyExW(Win11ClassicMenu)",
                         code,
-                        message: format!("打开经典右键菜单配置项失败（错误码 {code}）"),
+                        message: format_win11_style_error_message(
+                            code,
+                            "读取右键菜单样式配置失败，请重试",
+                        ),
                     });
                 }
             };
@@ -253,5 +271,17 @@ mod tests {
             Err(crate::error::CoreError::UnsupportedPlatform(_))
         ));
         assert!(ensure_win11_or_later(true).is_ok());
+    }
+
+    #[test]
+    fn formats_win11_style_error_messages_plainly() {
+        for perm_code in [5u32, 740, 0x8007_0005, 0x8007_02E4] {
+            let msg = format_win11_style_error_message(perm_code, "操作失败，请重试");
+            assert_eq!(msg, "没有权限切换右键菜单样式，请以管理员身份运行后重试");
+            assert!(!msg.contains("错误码"));
+        }
+        let other = format_win11_style_error_message(183, "启用经典右键菜单失败，请重试");
+        assert_eq!(other, "启用经典右键菜单失败，请重试");
+        assert!(!other.contains("错误码"));
     }
 }

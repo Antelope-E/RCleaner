@@ -114,7 +114,7 @@ const TELEMETRY_DEFAULT_NOTES: Record<DiskHealthTelemetryStatus, string> = {
 const CRITICAL_WARNING_ITEMS: Array<{ key: keyof NvmeCriticalWarnings; label: string }> = [
   { key: 'available_spare_below_threshold', label: '可用备用块低于告警阈值' },
   { key: 'temperature_exceeded', label: '温度超出安全范围' },
-  { key: 'reliability_degraded', label: '可靠性已降级' },
+  { key: 'reliability_degraded', label: '健康状态下降' },
   { key: 'media_read_only', label: '介质已进入只读保护状态' },
   { key: 'volatile_backup_failed', label: '易失性备份失败' },
   { key: 'persistent_memory_read_only', label: '持久化内存已进入只读状态' },
@@ -149,6 +149,25 @@ function temperatureColor(temp: number | null): string {
 
 function formatNullableBytes(value: number | null): string {
   return value === null ? '—' : formatBytes(value);
+}
+
+function formatDecimalBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B';
+  }
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let idx = 0;
+  while (value >= 1000 && idx < units.length - 1) {
+    value /= 1000;
+    idx += 1;
+  }
+  const digits = idx === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[idx]}`;
+}
+
+function formatNullableDecimalBytes(value: number | null): string {
+  return value === null ? '—' : formatDecimalBytes(value);
 }
 
 function formatNullableNumber(value: number | null): string {
@@ -387,10 +406,12 @@ function TbwBudgetCard({
         <div className="mt-3 space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
             <span className="rc-num">
-              已写入 {formatNullableBytes(tbwWrittenBytes)} / 预算 {formatTbwGb(tbwBudgetGb)}
+              已写入 {formatNullableDecimalBytes(tbwWrittenBytes)} / 预算 {formatTbwGb(tbwBudgetGb)}
             </span>
             {tbwPercent !== null ? (
-              <span className="rc-num shrink-0 text-[var(--text-muted)]">{tbwPercent}%</span>
+              <span className="rc-num shrink-0 text-[var(--text-muted)]">
+                {tbwPercent.toFixed(1)}%
+              </span>
             ) : null}
           </div>
           <div className="rc-bar-track h-1.5 w-full">
@@ -814,8 +835,8 @@ export function DiskHealthPage() {
       label: '已用寿命百分比',
       value: selectedDisk.percentage_used !== null ? `${selectedDisk.percentage_used}%` : '—',
     },
-    { label: '累计读取量', value: formatNullableBytes(selectedDisk.total_bytes_read) },
-    { label: '累计写入量', value: formatNullableBytes(selectedDisk.total_bytes_written) },
+    { label: '累计读取量', value: formatNullableDecimalBytes(selectedDisk.total_bytes_read) },
+    { label: '累计写入量', value: formatNullableDecimalBytes(selectedDisk.total_bytes_written) },
     { label: '主机读命令数', value: formatNullableNumber(nvmeExtended?.host_read_commands ?? null) },
     {
       label: '主机写命令数',
@@ -976,7 +997,7 @@ export function DiskHealthPage() {
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.65} />
             <div className="min-w-0">
               <div className="font-medium">
-                底层遥测受限（{TELEMETRY_STATUS_LABELS[selectedDisk.telemetry_status]}）
+                硬件健康数据受限（{TELEMETRY_STATUS_LABELS[selectedDisk.telemetry_status]}）
               </div>
               <div className="mt-0.5 opacity-90">
                 {telemetryNoteText || '当前无法读取该磁盘的底层健康信息。'}
@@ -1077,13 +1098,13 @@ export function DiskHealthPage() {
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[var(--text-secondary)]">累计读取量</span>
                   <span className="rc-num font-medium text-[var(--text-primary)]">
-                    {formatNullableBytes(selectedDisk.total_bytes_read)}
+                    {formatNullableDecimalBytes(selectedDisk.total_bytes_read)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[var(--text-secondary)]">累计写入量</span>
                   <span className="rc-num font-medium text-[var(--text-primary)]">
-                    {formatNullableBytes(selectedDisk.total_bytes_written)}
+                    {formatNullableDecimalBytes(selectedDisk.total_bytes_written)}
                   </span>
                 </div>
               </div>
@@ -1104,7 +1125,7 @@ export function DiskHealthPage() {
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">读写增量记录</h2>
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              打开页面自动记录（最短间隔 30 分钟），也可随时手动打点，无后台常驻服务。
+              打开页面自动记录（最短间隔 30 分钟），也可随时手动记录一次，无后台常驻服务。
             </p>
           </div>
           <span
@@ -1270,7 +1291,7 @@ export function DiskHealthPage() {
             S.M.A.R.T. 与 NVMe 健康日志
           </h2>
           <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-            完整底层遥测明细，仅展示设备实际返回的字段
+            完整硬件健康明细，仅展示设备实际返回的字段
           </p>
         </div>
 

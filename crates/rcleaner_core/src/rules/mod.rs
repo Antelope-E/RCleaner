@@ -116,10 +116,7 @@ impl RuleEngine {
         if parsed.schema_version != RULES_SCHEMA_VERSION {
             return Err(CoreError::InvalidRule {
                 rule_id: "<ruleset>".to_string(),
-                reason: format!(
-                    "unsupported schema_version {}, expected {RULES_SCHEMA_VERSION}",
-                    parsed.schema_version
-                ),
+                reason: "规则文件版本不受支持".to_string(),
             });
         }
         let mut seen_ids = HashSet::with_capacity(parsed.rules.len());
@@ -145,14 +142,14 @@ impl RuleEngine {
         if crate::safety::has_disallowed_reparse_in_ancestor_chain(path).unwrap_or(true) {
             return Err(CoreError::ProtectedTarget {
                 target: path.to_string_lossy().into_owned(),
-                reason: "rules file path or ancestor is a reparse point".to_string(),
+                reason: "规则文件路径包含快捷链接或特殊系统映射，已拒绝读取".to_string(),
             });
         }
         let meta = fs::symlink_metadata(path)?;
         if meta.file_type().is_symlink() {
             return Err(CoreError::ProtectedTarget {
                 target: path.to_string_lossy().into_owned(),
-                reason: "rules file path is a symbolic link".to_string(),
+                reason: "规则文件路径包含快捷链接或特殊系统映射，已拒绝读取".to_string(),
             });
         }
         if meta.len() > MAX_RULES_FILE_BYTES {

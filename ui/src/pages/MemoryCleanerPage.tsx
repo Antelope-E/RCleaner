@@ -14,7 +14,7 @@ import type {
 } from '../api/types';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatBytes } from '../components/EmptyState';
-import { MEMORY_REGION_LABELS } from '../i18n/labels';
+import { MEMORY_REGION_LABELS, sanitizeUserDetail } from '../i18n/labels';
 import { pushToast, triggerRelaunchAsAdmin, updatePageCache, useAppStore } from '../store/useAppStore';
 
 const DEFAULT_MEMORY_OPTIONS: MemoryCleanOptions = {
@@ -48,7 +48,7 @@ interface RegionMeta {
 const REGION_ITEMS: RegionMeta[] = [
   { key: 'working_set', label: '工作集', desc: '回收前台与后台空闲驻留页（默认关）', caution: true },
   { key: 'system_file_cache', label: '系统文件缓存', desc: '释放闲置的文件系统缓存' },
-  { key: 'modified_page_list', label: '已修改页面列表', desc: '将脏页刷回磁盘后释放（默认关）', caution: true },
+  { key: 'modified_page_list', label: '已修改页面列表', desc: '将待写入的内存数据保存至磁盘后再释放（默认关闭）', caution: true },
   { key: 'standby_list', label: '待机列表', desc: '清理常规待机缓存页面' },
   { key: 'standby_list_low', label: '低优先级待机列表', desc: '优先释放低优先级待机页' },
   { key: 'modified_file_cache', label: '已修改文件缓存', desc: '同步并回收文件系统元数据缓存' },
@@ -383,12 +383,14 @@ export function MemoryCleanerPage() {
       if (report.failed_regions.length > 0 && report.executed_regions.length === 0) {
         const [k, reason] = report.failed_regions[0] ?? ['', ''];
         const label = MEMORY_REGION_LABELS[k] ?? k;
-        pushToast('warning', `未能释放「${label}」`, reason);
+        const safeReason = sanitizeUserDetail(reason, '未能释放该内存区域，请以管理员身份运行后重试');
+        pushToast('warning', `未能释放「${label}」`, safeReason);
       } else if (report.failed_regions.length > 0) {
         const failedNames = report.failed_regions
           .map(([k, reason]) => {
             const label = MEMORY_REGION_LABELS[k] ?? k;
-            return reason ? `${label}（${reason}）` : label;
+            const safeReason = sanitizeUserDetail(reason, '');
+            return safeReason ? `${label}（${safeReason}）` : label;
           })
           .join('、');
         pushToast(
@@ -624,7 +626,8 @@ export function MemoryCleanerPage() {
                   {lastReport.report.failed_regions
                     .map(([k, reason]) => {
                       const label = MEMORY_REGION_LABELS[k] ?? k;
-                      return reason ? `${label}：${reason}` : label;
+                      const safeReason = sanitizeUserDetail(reason, '');
+                      return safeReason ? `${label}：${safeReason}` : label;
                     })
                     .join('、')}
                   ）

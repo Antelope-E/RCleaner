@@ -773,22 +773,22 @@ pub fn builtin_default_profiles() -> Vec<SceneProfile> {
     vec![
         SceneProfile {
             kind: SceneProfileKind::Game,
-            name: "Game Mode".to_string(),
-            description: "Temporarily pauses user-selected updaters and non-essential background entries while keeping anti-cheat and security intact.".to_string(),
+            name: "游戏模式".to_string(),
+            description: "临时暂停所选软件更新器与非必要后台项，保留反作弊与安全防护组件。".to_string(),
             rules: Vec::new(),
             rollback_on_partial_failure: false,
         },
         SceneProfile {
             kind: SceneProfileKind::Work,
-            name: "Work Mode".to_string(),
-            description: "Pauses user-selected entertainment/launcher entries for focused work sessions.".to_string(),
+            name: "办公模式".to_string(),
+            description: "暂停所选娱乐与启动器后台项，专注高效办公。".to_string(),
             rules: Vec::new(),
             rollback_on_partial_failure: false,
         },
         SceneProfile {
             kind: SceneProfileKind::Default,
-            name: "Default Mode".to_string(),
-            description: "Baseline configuration with no forced overrides.".to_string(),
+            name: "默认模式".to_string(),
+            description: "保持系统默认配置，不强制调整后台项。".to_string(),
             rules: Vec::new(),
             rollback_on_partial_failure: false,
         },
@@ -865,7 +865,7 @@ impl RollbackReport {
                     format!(
                         "{}: {}",
                         o.item_id,
-                        o.error.as_deref().unwrap_or("unknown rollback error")
+                        o.error.as_deref().unwrap_or("恢复失败，请刷新后重试")
                     )
                 })
                 .collect();
@@ -895,10 +895,7 @@ pub fn load_snapshot(path: &Path) -> CoreResult<StateSnapshot> {
     if snapshot.schema_version != SNAPSHOT_SCHEMA_VERSION {
         return Err(CoreError::Snapshot {
             path: path.to_path_buf(),
-            reason: format!(
-                "unsupported snapshot schema_version {}, expected {SNAPSHOT_SCHEMA_VERSION}",
-                snapshot.schema_version
-            ),
+            reason: "优化快照格式不受支持".to_string(),
         });
     }
     Ok(snapshot)
@@ -961,7 +958,7 @@ pub fn apply_profile(
             outcomes.push(ApplyItemOutcome {
                 item_id: rule.item_id.clone(),
                 succeeded: false,
-                error: Some("item not found in current startup inventory".to_string()),
+                error: Some("未在当前启动项中找到该条目".to_string()),
             });
             continue;
         };
@@ -1833,7 +1830,7 @@ pub fn sleep_optimizer_app(
 
     if target_items.is_empty() {
         return Err(CoreError::Other(format!(
-            "application '{}' has no enabled controllable background items to sleep",
+            "应用「{}」当前没有可休眠的后台自启项",
             app_card.display_name
         )));
     }

@@ -1845,6 +1845,14 @@ mod win_classic {
     struct WindowsClassicTxOps;
 
     impl WindowsClassicTxOps {
+        fn classic_win32_msg(code: u32, fallback: &str) -> String {
+            if matches!(code, 5 | 740) {
+                "没有权限修改此右键菜单项，请以管理员身份运行后重试".to_string()
+            } else {
+                fallback.to_string()
+            }
+        }
+
         fn query_snap(hkey: HKEY, name: Option<&str>) -> CoreResult<Option<RawValSnap>> {
             match query_reg_raw_value(hkey, name) {
                 Ok(Some((vtype, bytes))) => Ok(Some(RawValSnap {
@@ -1855,7 +1863,7 @@ mod win_classic {
                 Err(code) => Err(CoreError::Win32 {
                     api: "RegQueryValueExW",
                     code,
-                    message: format!("读取注册表快照失败 (Win32 {code})"),
+                    message: Self::classic_win32_msg(code, "读取右键菜单配置失败，请重试"),
                 }),
             }
         }
@@ -1903,9 +1911,9 @@ mod win_classic {
                     return Ok((cur_default, clean_fb.to_ascii_uppercase()));
                 }
             }
-            Err(CoreError::Other(format!(
-                "ContextMenuHandler '{leaf}' 缺少有效的 CLSID GUID"
-            )))
+            Err(CoreError::Other(
+                "该右键扩展缺少有效标识，无法切换状态".to_string(),
+            ))
         }
     }
 
@@ -1920,7 +1928,10 @@ mod win_classic {
                 .map_err(|code| CoreError::Win32 {
                     api: "RegOpenKeyExW(preflight_shell_verb)",
                     code,
-                    message: format!("无法打开右键菜单项 '{}' 进行写入预检 (Win32 {code})", target.subkey),
+                    message: Self::classic_win32_msg(
+                        code,
+                        "无法打开该右键菜单项，请稍后重试",
+                    ),
                 })
         }
 
@@ -1945,8 +1956,8 @@ mod win_classic {
                             reason: "无法计算启用容器目标路径".to_string(),
                         }
                     })?;
-                let (src_parent, src_leaf) = Self::split_parent_leaf(&target.subkey)?;
-                let (dst_parent, dst_leaf) = Self::split_parent_leaf(&dest_subkey)?;
+                let (src_parent, _src_leaf) = Self::split_parent_leaf(&target.subkey)?;
+                let (dst_parent, _dst_leaf) = Self::split_parent_leaf(&dest_subkey)?;
 
                 // Check DELETE permission on source key and parent container.
                 let src_guard = open_reg_key(
@@ -1957,7 +1968,10 @@ mod win_classic {
                 .map_err(|code| CoreError::Win32 {
                     api: "RegOpenKeyExW(preflight_shellex_src)",
                     code,
-                    message: format!("无法迁移禁用容器键 '{}' (Win32 {code})", target.subkey),
+                    message: Self::classic_win32_msg(
+                        code,
+                        "无法调整该右键菜单项状态，请稍后重试",
+                    ),
                 })?;
                 let _ = open_reg_key(
                     root,
@@ -1967,7 +1981,10 @@ mod win_classic {
                 .map_err(|code| CoreError::Win32 {
                     api: "RegOpenKeyExW(preflight_shellex_src_parent)",
                     code,
-                    message: format!("无权删除源禁用键 '{src_leaf}' (Win32 {code})"),
+                    message: Self::classic_win32_msg(
+                        code,
+                        "没有权限移除原停用的右键菜单项，请以管理员身份运行后重试",
+                    ),
                 })?;
                 let (cur_default, effective_guid) =
                     Self::extract_effective_guid(src_guard.0, key_name, fallback_clsid)?;
@@ -1989,8 +2006,9 @@ mod win_classic {
                         .map_err(|gcode| CoreError::Win32 {
                             api: "RegOpenKeyExW(preflight_shellex_grandparent)",
                             code: gcode,
-                            message: format!(
-                                "无权创建启用菜单容器「{dst_parent}」（错误码 {gcode}）"
+                            message: Self::classic_win32_msg(
+                                gcode,
+                                "没有权限启用该右键菜单项，请以管理员身份运行后重试",
                             ),
                         })?;
                     }
@@ -1998,8 +2016,9 @@ mod win_classic {
                         return Err(CoreError::Win32 {
                             api: "RegOpenKeyExW(preflight_shellex_dst_parent)",
                             code,
-                            message: format!(
-                                "无权在启用容器「{dst_parent}」创建子键「{dst_leaf}」（错误码 {code}）"
+                            message: Self::classic_win32_msg(
+                                code,
+                                "没有权限启用该右键菜单项，请以管理员身份运行后重试",
                             ),
                         });
                     }
@@ -2014,9 +2033,10 @@ mod win_classic {
                         let (_, dst_guid) =
                             Self::extract_effective_guid(dst_guard.0, key_name, None)?;
                         if !dst_guid.eq_ignore_ascii_case(&effective_guid) {
-                            return Err(CoreError::Other(format!(
-                                "目标启用键 '{dest_subkey}' 已存在且 CLSID 不一致 ({dst_guid} != {effective_guid})，拒绝覆盖"
-                            )));
+                            return Err(CoreError::Other(
+                                "目标右键菜单项已存在且与当前扩展不一致，已取消操作以避免覆盖"
+                                    .to_string(),
+                            ));
                         }
                     }
                     Err(code) if code == ERROR_FILE_NOT_FOUND.0 => {}
@@ -2024,7 +2044,10 @@ mod win_classic {
                         return Err(CoreError::Win32 {
                             api: "RegOpenKeyExW(preflight_shellex_dst)",
                             code,
-                            message: format!("无法检查目标启用键 '{dest_subkey}' (Win32 {code})"),
+                            message: Self::classic_win32_msg(
+                                code,
+                                "无法检查目标右键菜单项，请稍后重试",
+                            ),
                         });
                     }
                 }
@@ -2044,9 +2067,9 @@ mod win_classic {
                         .map_err(|code| CoreError::Win32 {
                             api: "RegOpenKeyExW(preflight_shellex)",
                             code,
-                            message: format!(
-                                "无法打开 ContextMenuHandler '{}' 进行写入预检 (Win32 {code})",
-                                target.subkey
+                            message: Self::classic_win32_msg(
+                                code,
+                                "无法打开该右键扩展，请稍后重试",
                             ),
                         })?;
                 let (cur_default, effective_guid) =
@@ -2078,7 +2101,7 @@ mod win_classic {
                     .map_err(|code| CoreError::Win32 {
                         api: "RegOpenKeyExW(shell_verb)",
                         code,
-                        message: format!("打开键失败 (Win32 {code})"),
+                        message: Self::classic_win32_msg(code, "无法打开该右键菜单项，请稍后重试"),
                     })?;
 
             let pao = Self::query_snap(guard.0, Some("ProgrammaticAccessOnly"))?;
@@ -2094,21 +2117,30 @@ mod win_classic {
                         return Err(CoreError::Win32 {
                             api: "RegDeleteValueW(ProgrammaticAccessOnly)",
                             code,
-                            message: format!("删除 ProgrammaticAccessOnly 失败 (Win32 {code})"),
+                            message: Self::classic_win32_msg(
+                                code,
+                                "切换右键菜单状态失败，已自动恢复原状",
+                            ),
                         });
                     }
                     if let Err(code) = delete_reg_value(guard.0, Some("LegacyDisable")) {
                         return Err(CoreError::Win32 {
                             api: "RegDeleteValueW(LegacyDisable)",
                             code,
-                            message: format!("删除 LegacyDisable 失败 (Win32 {code})"),
+                            message: Self::classic_win32_msg(
+                                code,
+                                "切换右键菜单状态失败，已自动恢复原状",
+                            ),
                         });
                     }
                 } else if let Err(code) = set_reg_sz(guard.0, Some("ProgrammaticAccessOnly"), "") {
                     return Err(CoreError::Win32 {
                         api: "RegSetValueExW(ProgrammaticAccessOnly)",
                         code,
-                        message: format!("写入 ProgrammaticAccessOnly 失败 (Win32 {code})"),
+                        message: Self::classic_win32_msg(
+                            code,
+                            "切换右键菜单状态失败，已自动恢复原状",
+                        ),
                     });
                 }
                 Ok(())
@@ -2148,13 +2180,16 @@ mod win_classic {
                 .map_err(|code| CoreError::Win32 {
                     api: "RegOpenKeyExW(migrate_src)",
                     code,
-                    message: format!("读取禁用源键失败 (Win32 {code})"),
+                    message: Self::classic_win32_msg(code, "读取原右键菜单项失败，请稍后重试"),
                 })?;
                 let src_tree = snapshot_reg_key_tree(src_guard.0, 4).map_err(|code| {
                     CoreError::Win32 {
                         api: "snapshot_reg_key_tree",
                         code,
-                        message: format!("快照禁用源键失败 (Win32 {code})"),
+                        message: Self::classic_win32_msg(
+                            code,
+                            "备份原右键菜单项失败，已中止切换",
+                        ),
                     }
                 })?;
                 drop(src_guard);
@@ -2170,7 +2205,10 @@ mod win_classic {
                         return Err(CoreError::Win32 {
                             api: "RegOpenKeyExW(migrate_dst_check)",
                             code,
-                            message: format!("检查目标键失败 (Win32 {code})"),
+                            message: Self::classic_win32_msg(
+                                code,
+                                "检查目标右键菜单项失败，请稍后重试",
+                            ),
                         });
                     }
                 };
@@ -2185,7 +2223,10 @@ mod win_classic {
                     .map_err(|code| CoreError::Win32 {
                         api: "RegCreateKeyExW(migrate_dst_parent)",
                         code,
-                        message: format!("打开或创建启用容器父键失败（错误码 {code}）"),
+                        message: Self::classic_win32_msg(
+                            code,
+                            "打开或创建目标右键菜单位置失败，请稍后重试",
+                        ),
                     })?;
                     match write_reg_key_tree_with_disposition(
                         parent_guard.0,
@@ -2209,7 +2250,10 @@ mod win_classic {
                             return Err(CoreError::Win32 {
                                 api: "write_reg_key_tree",
                                 code: err.code,
-                                message: format!("迁回启用容器键失败（错误码 {}）", err.code),
+                                message: Self::classic_win32_msg(
+                                    err.code,
+                                    "切换右键菜单状态失败，已自动恢复原状",
+                                ),
                             });
                         }
                     }
@@ -2228,7 +2272,10 @@ mod win_classic {
                     CoreError::Win32 {
                         api: "RegOpenKeyExW(migrate_dst_verify)",
                         code,
-                        message: format!("验证目标键失败（错误码 {code}）"),
+                        message: Self::classic_win32_msg(
+                            code,
+                            "切换右键菜单状态失败，已自动恢复原状",
+                        ),
                     }
                 })?;
 
@@ -2247,7 +2294,10 @@ mod win_classic {
                     return Err(CoreError::Win32 {
                         api: "RegSetValueExW(migrate_dst_default)",
                         code,
-                        message: format!("写入目标启用值失败（错误码 {code}）"),
+                        message: Self::classic_win32_msg(
+                            code,
+                            "切换右键菜单状态失败，已自动恢复原状",
+                        ),
                     });
                 }
                 drop(dst_guard);
@@ -2268,7 +2318,10 @@ mod win_classic {
                     return Err(CoreError::Win32 {
                         api: "RegDeleteTreeW(migrate_src)",
                         code,
-                        message: format!("清理原禁用容器键失败（错误码 {code}）"),
+                        message: Self::classic_win32_msg(
+                            code,
+                            "清理原停用的右键菜单项失败，已自动恢复原状",
+                        ),
                     });
                 }
 
@@ -2289,7 +2342,10 @@ mod win_classic {
                 .map_err(|code| CoreError::Win32 {
                     api: "RegOpenKeyExW(shellex)",
                     code,
-                    message: format!("打开 ContextMenuHandler 失败 (Win32 {code})"),
+                    message: Self::classic_win32_msg(
+                        code,
+                        "无法打开该右键扩展，请稍后重试",
+                    ),
                 })?;
                 let default_val = Self::query_snap(guard.0, None)?;
                 let write_res = if enabled {
@@ -2306,7 +2362,10 @@ mod win_classic {
                     return Err(CoreError::Win32 {
                         api: "RegSetValueExW(shellex)",
                         code,
-                        message: format!("更新 ContextMenuHandler 状态失败 (Win32 {code})"),
+                        message: Self::classic_win32_msg(
+                            code,
+                            "切换右键菜单状态失败，已自动恢复原状",
+                        ),
                     });
                 }
                 Ok(TargetRollbackRecord::ExInPlace {

@@ -4,7 +4,7 @@
     {
       "id": "system.user_temp",
       "name": "用户临时文件",
-      "description": "当前用户临时目录（%TEMP%）中的运行缓存与暂存文件。",
+      "description": "当前用户日常运行产生的临时缓存与暂存文件。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
@@ -20,7 +20,7 @@
     {
       "id": "system.windows_temp",
       "name": "系统临时文件",
-      "description": "Windows 系统临时目录（%WINDIR%\\Temp）中的暂存文件。",
+      "description": "Windows 系统运行过程中产生的临时暂存文件。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
@@ -36,7 +36,7 @@
     {
       "id": "system.system_temp",
       "name": "系统服务临时文件",
-      "description": "Windows SystemTemp 与 LocalService 服务账户的临时缓存文件。",
+      "description": "Windows 系统服务运行产生的临时缓存文件。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
@@ -55,11 +55,11 @@
     {
       "id": "system.windows_update_cache",
       "name": "Windows 更新下载缓存",
-      "description": "SoftwareDistribution\\Download 中的历史更新安装包缓存（检测到更新活跃时自动跳过）。",
+      "description": "已下载的 Windows 历史更新安装包缓存（检测到系统正在更新时自动跳过）。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
-      "risk_note": "仅清理已下载的更新缓存，不触碰更新数据库 DataStore.edb。",
+      "risk_note": "仅清理已下载的更新缓存，不影响系统更新记录与已安装补丁。",
       "default_selected": true,
       "enabled": true,
       "paths": ["%WINDIR%\\SoftwareDistribution\\Download"],
@@ -113,7 +113,7 @@
     {
       "id": "system.explorer_thumb_cache",
       "name": "资源管理器缩略图与图标缓存",
-      "description": "位于 Explorer 缓存目录下的 thumbcache 与 iconcache 数据库文件。",
+      "description": "Windows 资源管理器生成的图片缩略图与图标缓存文件。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
@@ -129,7 +129,7 @@
     {
       "id": "system.defender_cache",
       "name": "Windows Defender 可重建缓存",
-      "description": "Defender 的 LocalCopy、Support 与扫描历史服务缓存（不触碰隔离区与病毒库）。",
+      "description": "Windows Defender 生成的可重建扫描缓存（不触碰隔离区与病毒库）。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
@@ -149,11 +149,11 @@
     {
       "id": "system.nvidia_downloader",
       "name": "NVIDIA 驱动与更新包缓存",
-      "description": "NVIDIA 客户端与 NVIDIA App 下载并保留在本地的历史驱动安装与 OTA 更新包缓存。",
+      "description": "NVIDIA 客户端与 NVIDIA App 下载并保留在本地的历史驱动及更新安装包缓存。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
-      "risk_note": "仅清理 3 天前的历史驱动与 OTA 更新包缓存，避免误删正在安装或刚下载的包。",
+      "risk_note": "仅清理 3 天前的历史驱动与更新安装包缓存，避免误删正在安装或刚下载的文件。",
       "default_selected": false,
       "enabled": true,
       "paths": [
@@ -169,7 +169,7 @@
     {
       "id": "system.inet_cache",
       "name": "系统 Web 控件缓存",
-      "description": "位于 %LOCALAPPDATA%\\Microsoft\\Windows\\INetCache\\IE 的系统内置浏览器缓存。",
+      "description": "Windows 系统内置网页控件产生的临时浏览缓存。",
       "category": "system_temp",
       "risk": "low",
       "risk_tier": "safe",
@@ -185,11 +185,11 @@
     {
       "id": "system.cbs_logs",
       "name": "系统组件服务历史归档日志",
-      "description": "Windows 组件维护生成的 CBS 历史归档日志（不触碰活跃 CBS.log）。",
+      "description": "Windows 系统组件维护产生的历史归档日志（不影响当前活跃日志）。",
       "category": "system_logs",
       "risk": "medium",
       "risk_tier": "moderate",
-      "risk_note": "仅匹配超过 7 天的 CbsPersist_*.cab 与 CbsPersist_*.log 历史归档，排查更新故障时可能有用。",
+      "risk_note": "仅清理超过 7 天的历史系统维护归档日志，排查更新故障时可能有用。",
       "default_selected": false,
       "enabled": false,
       "paths": ["%WINDIR%\\Logs\\CBS"],
@@ -201,7 +201,7 @@
     {
       "id": "system.windows_update_logs",
       "name": "Windows 更新诊断日志",
-      "description": "Windows Update 与 USOShared 目录下超过 7 天的诊断日志。",
+      "description": "系统更新服务生成的超过 7 天的历史诊断日志。",
       "category": "system_logs",
       "risk": "medium",
       "risk_tier": "moderate",
@@ -220,7 +220,7 @@
     {
       "id": "system.wer_reports",
       "name": "Windows 错误报告归档与队列",
-      "description": "位于 %LOCALAPPDATA% 下的已归档系统与应用崩溃报告副本及待发送队列。",
+      "description": "当前用户已归档的系统与应用崩溃报告副本及待发送队列。",
       "category": "system_logs",
       "risk": "low",
       "risk_tier": "safe",
@@ -239,7 +239,7 @@
     {
       "id": "system.wer_programdata",
       "name": "系统级错误报告与队列",
-      "description": "位于 %PROGRAMDATA% 下的系统错误报告归档与待发送队列。",
+      "description": "系统级已归档的错误报告副本与待发送队列。",
       "category": "system_logs",
       "risk": "low",
       "risk_tier": "safe",
@@ -258,7 +258,7 @@
     {
       "id": "system.minidumps",
       "name": "系统蓝屏小型转储",
-      "description": "位于 %WINDIR%\\Minidump 下的内核崩溃诊断转储文件。",
+      "description": "系统发生蓝屏时生成的小型故障诊断转储文件。",
       "category": "memory_dumps",
       "risk": "medium",
       "risk_tier": "moderate",
@@ -274,7 +274,7 @@
     {
       "id": "system.memory_dump",
       "name": "系统完整内存转储与实时内核报告",
-      "description": "Windows 目录下的 MEMORY.DMP 与 LiveKernelReports 诊断转储文件。",
+      "description": "系统异常时生成的完整内存转储与内核诊断报告文件。",
       "category": "memory_dumps",
       "risk": "medium",
       "risk_tier": "moderate",
@@ -293,7 +293,7 @@
     {
       "id": "system.user_crash_dumps",
       "name": "应用崩溃转储文件",
-      "description": "位于 %LOCALAPPDATA%\\CrashDumps 下的用户态程序崩溃转储文件。",
+      "description": "应用程序崩溃时生成的本地诊断转储文件。",
       "category": "memory_dumps",
       "risk": "medium",
       "risk_tier": "moderate",
@@ -449,12 +449,12 @@
     },
     {
       "id": "browser.service_worker_cache",
-      "name": "浏览器 Service Worker 离线缓存",
-      "description": "Chrome、Edge、Brave 与 Vivaldi 配置目录中的 Service Worker CacheStorage 离线站点资源。",
+      "name": "浏览器离线网页缓存",
+      "description": "Chrome、Edge、Brave 与 Vivaldi 中保存的离线网页应用资源缓存。",
       "category": "browser_cache",
       "risk": "medium",
       "risk_tier": "moderate",
-      "risk_note": "清理后 PWA 或离线网页应用可能需要重新下载离线资源，默认不勾选。",
+      "risk_note": "清理后支持离线访问的网页应用可能需要重新加载离线资源，默认不勾选。",
       "default_selected": false,
       "enabled": true,
       "paths": [
@@ -474,8 +474,8 @@
     },
     {
       "id": "browser.regional_chromium_cache",
-      "name": "区域常用 Chromium 浏览器缓存",
-      "description": "QQ 浏览器、360 极速/安全浏览器与搜狗浏览器中可重建的 Cache_Data、Code Cache 与 GPUCache 子目录。",
+      "name": "国内常用浏览器缓存",
+      "description": "QQ 浏览器、360 极速/安全浏览器与搜狗浏览器中可重建的网页、脚本与图像缓存。",
       "category": "browser_cache",
       "risk": "low",
       "risk_tier": "safe",
@@ -689,7 +689,7 @@
     {
       "id": "ai.torch_cache",
       "name": "PyTorch 临时下载缓存",
-      "description": "位于 %USERPROFILE%\\.cache\\torch 下的临时下载缓存（已下载模型权重受保护不会删除），默认关闭。",
+      "description": "PyTorch 保存在本地的临时下载缓存（已下载模型权重受保护不会删除），默认关闭。",
       "category": "ai_tool_cache",
       "risk": "high",
       "risk_tier": "caution",

@@ -9,6 +9,7 @@ import type { BatchUpgradeReport, WinGetUpgradeItem, WinGetUpgradeReport } from 
 import { ConfirmModal } from '../components/ConfirmModal';
 import { EmptyState, formatElapsedMmSs, formatStageLabel } from '../components/EmptyState';
 import { UpgradeStatusBadge } from '../components/RiskBadge';
+import { sanitizeUserDetail } from '../i18n/labels';
 import {
   cancelLaneTask,
   invalidatePageCache,
@@ -133,7 +134,7 @@ function UpdaterLiveProgress() {
 
       {!silent ? (
         <div className="rc-banner-info px-3 py-1.5 text-[11px]">
-          如弹出官方安装向导或 UAC，请按提示完成
+          如弹出官方安装窗口或系统权限确认提示，请按提示完成
         </div>
       ) : null}
 
@@ -412,7 +413,9 @@ export function UpdaterPage() {
               <div key={o.package_id} className="flex items-center justify-between gap-2 py-1.5 text-[11px]">
                 <span className="truncate font-mono text-[var(--text-secondary)]">{o.package_id}</span>
                 <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-[var(--text-muted)]">{o.detail}</span>
+                  <span className="text-[var(--text-muted)]">
+                    {o.detail ? sanitizeUserDetail(o.detail, '升级未完成，请检查网络或手动安装') : ''}
+                  </span>
                   <UpgradeStatusBadge status={o.status} />
                 </div>
               </div>

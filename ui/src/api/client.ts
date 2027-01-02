@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { sanitizeUserDetail } from '../i18n/labels';
 import type {
   AiCacheReport,
   AiModelSpaceReport,
@@ -185,8 +186,15 @@ const ERROR_CODE_FRIENDLY_DESC: Record<string, string> = {
   INTERNAL_ERROR: '内部处理未完成，请稍后重试。',
 };
 
+const RAW_TECH_MESSAGE_RE =
+  /\b(?:Win32|NTSTATUS|HRESULT|IOCTL|E_FAIL|E_ACCESSDENIED|ERROR_[A-Z0-9_]+|STATUS_[A-Z0-9_]+|os error \d+|stderr|stdout|exit code|reparse|symlink)\b|\b0x[0-9a-f]{4,}\b|\\\\\.\\|错误码\s*\d+|退出码\s*-?\d+|\bat\s+[\w.$<>]+\s*\(|panicked at|stack backtrace/i;
+
 function hasChineseText(text: string): boolean {
   return /[\u4e00-\u9fff]/.test(text);
+}
+
+function isSafeUserMessage(text: string): boolean {
+  return hasChineseText(text) && !RAW_TECH_MESSAGE_RE.test(text);
 }
 
 export function parseCoreError(err: unknown): CoreErrorPayload | null {
@@ -234,31 +242,24 @@ function formatErrorDetailsHint(payload: CoreErrorPayload): string {
   const d = payload.details;
   if (!d) return '';
   const parts: string[] = [];
-  if (payload.code === 'COM_ERROR') {
-    if (typeof d.api === 'string' && d.api) parts.push(d.api);
-    if (typeof d.hresult === 'string' && d.hresult) parts.push(d.hresult);
-  } else if (
-    payload.code === 'WIN32_ERROR' ||
-    payload.code === 'PERMISSION_DENIED' ||
-    payload.code === 'FILE_LOCKED' ||
-    payload.code === 'ALREADY_EXISTS' ||
-    payload.code === 'NOT_FOUND'
-  ) {
-    if (typeof d.api === 'string' && d.api) parts.push(d.api);
-    if (d.code !== undefined && d.code !== null) parts.push(`错误码 ${String(d.code)}`);
-    if (typeof d.hresult === 'string' && d.hresult) parts.push(d.hresult);
-    if (d.os_error !== undefined && d.os_error !== null) parts.push(`错误码 ${String(d.os_error)}`);
-  } else if (payload.code === 'IO_ERROR') {
-    if (d.os_error !== null && d.os_error !== undefined) parts.push(`错误码 ${String(d.os_error)}`);
-    if (typeof d.io_kind === 'string' && d.io_kind) parts.push(d.io_kind);
-  } else if (payload.code === 'WINGET_FAILED') {
-    if (d.exit_code !== undefined && d.exit_code !== null) parts.push(`退出码 ${String(d.exit_code)}`);
-    if (typeof d.stderr === 'string' && d.stderr.trim()) parts.push(truncateHint(d.stderr, 100));
+  if (typeof d.path === 'string') {
+    const cleanPath = d.path.trim();
+    if (cleanPath && !cleanPath.startsWith('\\\\.\\')) {
+      parts.push(truncateHint(cleanPath, 120));
+    }
   }
-  if (typeof d.rule_id === 'string' && d.rule_id.trim()) parts.push(`规则 ${d.rule_id.trim()}`);
-  if (typeof d.path === 'string' && d.path.trim()) parts.push(truncateHint(d.path, 120));
-  if (typeof d.target === 'string' && d.target.trim()) parts.push(truncateHint(d.target, 120));
-  if (typeof d.reason === 'string' && d.reason.trim()) parts.push(truncateHint(d.reason, 120));
+  if (typeof d.target === 'string') {
+    const cleanTarget = d.target.trim();
+    if (cleanTarget && !cleanTarget.startsWith('\\\\.\\') && isSafeUserMessage(cleanTarget)) {
+      parts.push(truncateHint(cleanTarget, 120));
+    }
+  }
+  if (typeof d.reason === 'string' && d.reason.trim()) {
+    const cleanReason = sanitizeUserDetail(d.reason, '');
+    if (cleanReason) {
+      parts.push(truncateHint(cleanReason, 120));
+    }
+  }
   return parts.join(' ');
 }
 
@@ -304,22 +305,25 @@ export function formatCoreError(err: unknown): {
           ? `（失败 ${failedCount} / ${totalCount}）`
           : '';
       const list = Array.isArray(payload.details.details)
-        ? (payload.details.details as unknown[]).map(String).join('；')
+        ? (payload.details.details as unknown[])
+            .map((item) => sanitizeUserDetail(String(item), '部分项目未能恢复'))
+            .filter(Boolean)
+            .join('；')
         : '';
       extraDetails = `${countPrefix}${list ? `：${list}` : ''}`;
     }
     if (payload.code === 'CANCELLED') {
-      const baseMsg = hasChineseText(payload.message)
-        ? payload.message
+      const baseMsg = isSafeUserMessage(payload.message)
+        ? payload.message.trim()
         : ERROR_CODE_FRIENDLY_DESC.CANCELLED;
       return { title, detail: `${baseMsg}${extraDetails}`, code: payload.code };
     }
     const diag = formatErrorDetailsHint(payload);
     const trimmedRaw = payload.message.trim();
-    const baseMsg = hasChineseText(trimmedRaw)
+    const baseMsg = isSafeUserMessage(trimmedRaw)
       ? `${trimmedRaw}${diag && !trimmedRaw.includes(diag) ? `（${diag}）` : ''}`
       : `${ERROR_CODE_FRIENDLY_DESC[payload.code] ?? '请求未能完成，请稍后重试。'}${
-          diag ? `（${diag}）` : trimmedRaw ? `（${truncateHint(trimmedRaw, 140)}）` : ''
+          diag ? `（${diag}）` : ''
         }`;
     return {
       title,
@@ -328,11 +332,10 @@ export function formatCoreError(err: unknown): {
     };
   }
   const fallbackMsg = safeUnknownToText(err);
+  const sanitized = sanitizeUserDetail(fallbackMsg, '');
   return {
     title: '操作未完成',
-    detail: hasChineseText(fallbackMsg)
-      ? fallbackMsg
-      : `请求未能完成：${fallbackMsg.trim() || '未知异常'}`,
+    detail: sanitized || '请求未能完成，请稍后重试。',
     code: null,
   };
 }
@@ -2289,7 +2292,7 @@ export async function setDiskTbwBudget(
   ) {
     throw new CoreInvokeError({
       code: 'INTERNAL_ERROR',
-      message: 'TBW 预算必须在 1..=100000000 GB（最高 100,000 TB）之间',
+      message: '写入寿命预算（TBW）需在 1 至 100,000,000 GB（最高 100,000 TB）之间',
       retryable: false,
       details: null,
     });

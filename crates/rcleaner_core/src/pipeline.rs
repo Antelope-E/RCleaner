@@ -432,7 +432,7 @@ pub fn run_health_check_with_progress(
         .join("RCleaner")
         .join("driver_backups");
 
-    report_stage("health_check:start", false, 0);
+    report_stage("正在准备一键体检", false, 0);
 
     struct GroupAOut {
         items: Vec<HealthCheckItem>,
@@ -493,7 +493,7 @@ pub fn run_health_check_with_progress(
 
                 // A1. Cleaner Dry-Run scan (degrades non-cancel error to warning).
                 sibling_cancel.check()?;
-                report_stage("cleaner:start", false, 0);
+                report_stage("正在扫描系统垃圾", false, 0);
                 let mut cleaner_bytes = 0u64;
                 match scan_rules_with_progress(
                     &config.rules,
@@ -563,15 +563,15 @@ pub fn run_health_check_with_progress(
                         }
                     }
                     Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
-                    Err(err) => warnings.push(format!("常规垃圾扫描失败，已跳过：{err}")),
+                    Err(_) => warnings.push("常规垃圾扫描未能完成，已跳过".to_string()),
                 }
-                report_stage("cleaner:done", true, cleaner_bytes);
+                report_stage("系统垃圾扫描完成", true, cleaner_bytes);
 
                 // A2. Optional social app cache summary (chat DBs permanently locked).
                 sibling_cancel.check()?;
                 let mut social_bytes = 0u64;
                 if let Some(locator) = deps.social_locator.filter(|_| config.check_social_cache) {
-                    report_stage("social:start", false, 0);
+                    report_stage("正在检查社交软件缓存", false, 0);
                     match scan_social_data(locator, deps.env, sibling_cancel, &NoopProgressReporter)
                     {
                         Ok(social) => {
@@ -686,16 +686,16 @@ pub fn run_health_check_with_progress(
                             }
                         }
                         Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
-                        Err(err) => warnings.push(format!("社交缓存扫描失败，已跳过：{err}")),
+                        Err(_) => warnings.push("社交软件缓存扫描未能完成，已跳过".to_string()),
                     }
-                    report_stage("social:done", true, social_bytes);
+                    report_stage("社交软件缓存检查完成", true, social_bytes);
                 }
 
                 // A3. Optional AI client cache summary (model weights read-only).
                 sibling_cancel.check()?;
                 let mut ai_bytes = 0u64;
                 if config.check_ai_cache {
-                    report_stage("ai_cache:start", false, 0);
+                    report_stage("正在检查 AI 工具缓存", false, 0);
                     let default_opts = AiStorageScanOptions::default();
                     let opts = deps.ai_options.unwrap_or(&default_opts);
                     match scan_ai_caches(deps.env, opts, sibling_cancel, &NoopProgressReporter) {
@@ -806,9 +806,9 @@ pub fn run_health_check_with_progress(
                             }
                         }
                         Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
-                        Err(err) => warnings.push(format!("AI 缓存扫描失败，已跳过：{err}")),
+                        Err(_) => warnings.push("AI 工具缓存扫描未能完成，已跳过".to_string()),
                     }
-                    report_stage("ai_cache:done", true, ai_bytes);
+                    report_stage("AI 工具缓存检查完成", true, ai_bytes);
                 }
 
                 Ok(GroupAOut {
@@ -838,7 +838,7 @@ pub fn run_health_check_with_progress(
                 let mut total_extensions = 0usize;
                 let mut running_browsers: Vec<BrowserRunningStatus> = Vec::new();
                 if !config.browser_profiles.is_empty() {
-                    report_stage("browsers:start", false, 0);
+                    report_stage("正在检查浏览器扩展", false, 0);
                     let mut seen_kinds = HashSet::new();
                     let mut unique_browser_kinds = Vec::new();
                     for (k, _) in &config.browser_profiles {
@@ -862,7 +862,7 @@ pub fn run_health_check_with_progress(
                                 }
                             }
                         }
-                        Err(err) => warnings.push(format!("浏览器运行状态检测失败：{err}")),
+                        Err(_) => warnings.push("浏览器运行状态检测未能完成，已跳过".to_string()),
                     }
                     let mut seen_browser_ids: HashSet<String> = HashSet::new();
                     for (browser, profile_dir) in &config.browser_profiles {
@@ -895,7 +895,7 @@ pub fn run_health_check_with_progress(
                                             profile_leaf
                                         ),
                                         detail: format!(
-                                            "已安装 {} 个扩展（{} 个已启用），仅只读盘点",
+                                            "已安装 {} 个扩展（{} 个已启用），仅查看不修改",
                                             format_count_commas(exts.len()),
                                             format_count_commas(enabled_count)
                                         ),
@@ -905,7 +905,7 @@ pub fn run_health_check_with_progress(
                                         allow_select_all: tier.allow_select_all(),
                                         selectable: false,
                                         default_selected: false,
-                                        impact_note: "仅只读盘点已安装浏览器扩展，不会改动扩展状态或浏览器安全配置。".to_string(),
+                                        impact_note: "仅查看已安装浏览器扩展，不会改动扩展状态或浏览器安全配置。".to_string(),
                                         breakdown: vec![HealthCheckBreakdownEntry {
                                             label: format!("{} · {}", browser.display_name(), profile_leaf),
                                             bytes: 0,
@@ -919,19 +919,18 @@ pub fn run_health_check_with_progress(
                                     });
                                 }
                             }
-                            Err(err) => warnings.push(format!(
-                                "读取 {} 配置目录 '{}' 失败：{err}",
+                            Err(_) => warnings.push(format!(
+                                "读取 {} 扩展信息未能完成，已跳过",
                                 browser.display_name(),
-                                profile_dir.display()
                             )),
                         }
                     }
-                    report_stage("browsers:done", true, 0);
+                    report_stage("浏览器扩展检查完成", true, 0);
                 }
 
                 // B2. Startup items + AppGroup clustering (degrade enumeration errors to warning).
                 sibling_cancel.check()?;
-                report_stage("startup:start", false, 0);
+                report_stage("正在检查开机启动项", false, 0);
                 let mut total_startup_items = 0usize;
                 let mut total_app_groups = 0usize;
                 match deps.startup.enumerate_all() {
@@ -985,15 +984,15 @@ pub fn run_health_check_with_progress(
                         }
                     }
                     Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
-                    Err(err) => {
-                        warnings.push(format!("启动项枚举失败，已跳过启动项分析：{err}"));
+                    Err(_) => {
+                        warnings.push("开机启动项读取未能完成，已跳过启动项分析".to_string());
                     }
                 }
-                report_stage("startup:done", true, 0);
+                report_stage("开机启动项检查完成", true, 0);
 
                 // B3. Cancellable single-shot on-demand process snapshot.
                 sibling_cancel.check()?;
-                report_stage("process_snapshot:start", false, 0);
+                report_stage("正在采样运行进程", false, 0);
                 match sample_processes_once_cancellable(
                     deps.sampler,
                     config.process_sample_interval,
@@ -1007,10 +1006,10 @@ pub fn run_health_check_with_progress(
                                 category: HealthCategory::ProcessSnapshot,
                                 title: format!("当前高占用进程：{}", top.name),
                                 detail: format!(
-                                    "PID {}，CPU {:.1}%，工作集内存 {}",
-                                    top.pid,
+                                    "CPU {:.1}%，内存占用 {}（进程号 {}）",
                                     top.cpu_percent,
-                                    format_bytes_human(top.working_set_bytes)
+                                    format_bytes_human(top.working_set_bytes),
+                                    top.pid
                                 ),
                                 reclaimable_bytes: 0,
                                 risk: RiskLevel::Low,
@@ -1023,15 +1022,15 @@ pub fn run_health_check_with_progress(
                                     label: top.name.clone(),
                                     bytes: top.working_set_bytes,
                                     file_count: 1,
-                                    sample_paths: vec![format!("PID {}", top.pid)],
+                                    sample_paths: vec![format!("进程号 {}", top.pid)],
                                 }],
                             });
                         }
                     }
                     Err(CoreError::Cancelled) => return Err(CoreError::Cancelled),
-                    Err(err) => warnings.push(format!("进程采样已跳过：{err}")),
+                    Err(_) => warnings.push("运行进程采样已跳过".to_string()),
                 }
-                report_stage("process_snapshot:done", true, 0);
+                report_stage("进程采样完成", true, 0);
 
                 Ok(GroupBOut {
                     items,
@@ -1060,7 +1059,7 @@ pub fn run_health_check_with_progress(
                 sibling_cancel.check()?;
                 let mut windows_search_db_bytes = None;
                 if config.check_search_db_bloat {
-                    report_stage("search_db:start", false, 0);
+                    report_stage("正在检查搜索索引", false, 0);
                     let threshold = if config.search_db_bloat_threshold_bytes == 0 {
                         DEFAULT_SEARCH_DB_BLOAT_THRESHOLD_BYTES
                     } else {
@@ -1071,7 +1070,7 @@ pub fn run_health_check_with_progress(
                         || status.requires_elevation
                     {
                         warnings.push(
-                            "需要管理员权限才能检测 Windows 搜索索引库体积".to_string(),
+                            "需要以管理员身份运行才能检测 Windows 搜索索引文件体积".to_string(),
                         );
                     } else if status.exists {
                         windows_search_db_bytes = Some(status.size_bytes);
@@ -1080,7 +1079,7 @@ pub fn run_health_check_with_progress(
                             items.push(HealthCheckItem {
                                 id: "system:windows_search_db".to_string(),
                                 category: HealthCategory::SystemMaintenance,
-                                title: "Windows 搜索索引库偏大 (Windows.db)".to_string(),
+                                title: "Windows 搜索索引文件偏大".to_string(),
                                 detail: format!(
                                     "当前大小 {}，已超过建议阈值 {}",
                                     format_bytes_human(status.size_bytes),
@@ -1092,9 +1091,9 @@ pub fn run_health_check_with_progress(
                                 allow_select_all: tier.allow_select_all(),
                                 selectable: false,
                                 default_selected: false,
-                                impact_note: "索引库较大时可前往「系统维护」重建，重建期间搜索会短暂变慢但不丢失文件。".to_string(),
+                                impact_note: "索引文件较大时可前往「系统瘦身」重建，重建期间搜索会短暂变慢但不丢失文件。".to_string(),
                                 breakdown: vec![HealthCheckBreakdownEntry {
-                                    label: "Windows 搜索索引库".to_string(),
+                                    label: "Windows 搜索索引文件".to_string(),
                                     bytes: status.size_bytes,
                                     file_count: 1,
                                     sample_paths: vec![status.path.to_string_lossy().into_owned()],
@@ -1102,14 +1101,14 @@ pub fn run_health_check_with_progress(
                             });
                         }
                     }
-                    report_stage("search_db:done", true, 0);
+                    report_stage("搜索索引检查完成", true, 0);
                 }
 
                 // C2. Optional offline old third-party driver count (absolute backup dir).
                 sibling_cancel.check()?;
                 let mut outdated_driver_count = 0usize;
                 if let Some(runner) = deps.pnputil.filter(|_| config.check_old_drivers) {
-                    report_stage("old_drivers:start", false, 0);
+                    report_stage("正在检查旧版本驱动", false, 0);
                     match analyze_old_drivers(runner, &driver_backup_root) {
                         Ok(report) => {
                             outdated_driver_count = report.old_candidates.len();
@@ -1119,9 +1118,9 @@ pub fn run_health_check_with_progress(
                                 items.push(HealthCheckItem {
                                     id: "system:old_drivers".to_string(),
                                     category: HealthCategory::SystemMaintenance,
-                                    title: "检测到离线旧版第三方驱动包".to_string(),
+                                    title: "检测到可清理的旧版本第三方驱动".to_string(),
                                     detail: format!(
-                                        "共检测到 {} 个驱动包，其中 {} 个为可清理的离线旧版本",
+                                        "共检测到 {} 个驱动，其中 {} 个为可清理的旧版本",
                                         format_count_commas(report.total_drivers),
                                         format_count_commas(outdated_driver_count)
                                     ),
@@ -1131,9 +1130,9 @@ pub fn run_health_check_with_progress(
                                     allow_select_all: tier.allow_select_all(),
                                     selectable: false,
                                     default_selected: false,
-                                    impact_note: "仅识别未使用的离线旧版驱动包，清理前请前往「系统维护」先导出备份。".to_string(),
+                                    impact_note: "仅识别未使用的旧版本驱动，清理前请前往「系统瘦身」先导出备份。".to_string(),
                                     breakdown: vec![HealthCheckBreakdownEntry {
-                                        label: "离线旧版驱动包".to_string(),
+                                        label: "可清理的旧版本第三方驱动".to_string(),
                                         bytes: 0,
                                         file_count: outdated_driver_count,
                                         sample_paths: report
@@ -1146,16 +1145,16 @@ pub fn run_health_check_with_progress(
                                 });
                             }
                         }
-                        Err(err) => warnings.push(format!("离线旧驱动检测失败：{err}")),
+                        Err(_) => warnings.push("旧版本驱动检测未能完成，已跳过".to_string()),
                     }
-                    report_stage("old_drivers:done", true, 0);
+                    report_stage("旧版本驱动检查完成", true, 0);
                 }
 
                 // C3. Optional WinGet software update check (off by default to keep health check fast).
                 sibling_cancel.check()?;
                 let mut total_outdated_packages = 0usize;
                 if config.check_winget_updates {
-                    report_stage("winget:start", false, 0);
+                    report_stage("正在检查软件更新", false, 0);
                     match list_available_upgrades_cancellable(deps.winget, sibling_cancel) {
                         Ok(report) => {
                             total_outdated_packages = report.items.len();
@@ -1192,11 +1191,11 @@ pub fn run_health_check_with_progress(
                         Err(CoreError::WinGetNotFound) => {
                             warnings.push("未检测到 WinGet 环境，已跳过软件更新检查".to_string());
                         }
-                        Err(err) => {
-                            warnings.push(format!("WinGet 软件更新检查失败：{err}"));
+                        Err(_) => {
+                            warnings.push("软件更新检查未能完成，已跳过".to_string());
                         }
                     }
-                    report_stage("winget:done", true, 0);
+                    report_stage("软件更新检查完成", true, 0);
                 }
 
                 Ok(GroupCOut {
@@ -1213,13 +1212,13 @@ pub fn run_health_check_with_progress(
 
         let a = handle_a
             .join()
-            .unwrap_or_else(|_| Err(CoreError::Other("health check group A panicked".to_string())));
+            .unwrap_or_else(|_| Err(CoreError::Other("一键体检部分任务异常中断，请重试".to_string())));
         let b = handle_b
             .join()
-            .unwrap_or_else(|_| Err(CoreError::Other("health check group B panicked".to_string())));
+            .unwrap_or_else(|_| Err(CoreError::Other("一键体检部分任务异常中断，请重试".to_string())));
         let c = handle_c
             .join()
-            .unwrap_or_else(|_| Err(CoreError::Other("health check group C panicked".to_string())));
+            .unwrap_or_else(|_| Err(CoreError::Other("一键体检部分任务异常中断，请重试".to_string())));
         stop_watcher();
         (a, b, c)
     });
@@ -1272,7 +1271,7 @@ pub fn run_health_check_with_progress(
         processed_items: total_steps,
         estimated_total_items: Some(total_steps),
         scanned_bytes: total_reclaimable_bytes,
-        current_path_summary: Some("health_check:done".to_string()),
+        current_path_summary: Some("一键体检完成".to_string()),
     });
 
     let now = unix_timestamp_secs();
@@ -1723,7 +1722,7 @@ mod tests {
         assert!(report
             .warnings
             .iter()
-            .any(|w| w.contains("启动项枚举失败")));
+            .any(|w| w.contains("开机启动项读取未能完成")));
     }
 
     #[test]

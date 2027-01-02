@@ -376,7 +376,7 @@ export function HealthCheckPage() {
           '部分浏览器未能完全关闭',
           denied.length > 0
             ? `${denied.join('、')} 权限不足，请开启管理员运行后再试。`
-            : `${res.still_running.join('、')} 仍在运行，已中止假成功提示。`,
+            : `${res.still_running.join('、')} 仍在运行，请先关闭后再试。`,
         );
         return;
       }
@@ -775,7 +775,7 @@ export function HealthCheckPage() {
                   </button>
                 </div>
                 <p className="rc-num text-xs text-[var(--text-muted)]">
-                  已只读盘点 {cardStats.extCount} 个浏览器扩展
+                  已扫描 {cardStats.extCount} 个浏览器扩展（仅查看，不修改）
                 </p>
               </div>
 

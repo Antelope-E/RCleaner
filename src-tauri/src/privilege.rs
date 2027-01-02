@@ -303,7 +303,7 @@ pub fn relaunch_as_admin_impl(
         return Err(CoreError::Win32 {
             api: "ShellExecuteExW(runas)",
             code: 0,
-            message: "relaunch request is already in progress".to_string(),
+            message: "正在切换管理员模式，请稍候".to_string(),
         });
     }
     let mut flight_guard = InFlightGuard { armed: true };
@@ -370,13 +370,13 @@ pub fn relaunch_as_admin_impl(
             return Err(CoreError::Win32 {
                 api: "ShellExecuteExW(runas)",
                 code: 5,
-                message: "UAC elevation was denied".to_string(),
+                message: "已取消管理员权限确认".to_string(),
             });
         }
         return Err(CoreError::Win32 {
             api: "ShellExecuteExW(runas)",
             code,
-            message: format!("failed to launch elevated instance (code {code})"),
+            message: "未能以管理员身份重新启动，请重试".to_string(),
         });
     }
 

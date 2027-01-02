@@ -17,6 +17,7 @@ import {
   useAppStore,
   useToasts,
 } from '../store/useAppStore';
+import { formatTaskCurrentPath } from '../i18n/labels';
 import { formatBytes, formatElapsedMmSs, formatStageLabel } from './EmptyState';
 
 /** Isolated leaf subscriber: only this slim bar re-renders on 60ms backend progress ticks. */
@@ -59,7 +60,7 @@ export function TopTaskBar() {
                   </span>
                   <span className="hidden shrink-0 text-[var(--text-muted)] sm:inline">·</span>
                   <span className="hidden truncate text-[var(--text-secondary)] sm:inline">
-                    请留意任务栏官方卸载向导或 UAC 弹窗
+                    请留意任务栏的官方卸载窗口或系统权限确认提示
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5">
@@ -85,7 +86,8 @@ export function TopTaskBar() {
             const percent = ratio !== null ? Math.round(ratio * 100) : null;
             const isWingetStream = task.stage === 'win_get_batch_upgrade' && Boolean(task.message);
             const stageText = isWingetStream ? task.message : formatStageLabel(task.stage);
-            const showSubPath = Boolean(task.currentPath) && !isWingetStream;
+            const displaySubPath = !isWingetStream ? formatTaskCurrentPath(task.currentPath) : '';
+            const showSubPath = Boolean(displaySubPath);
 
             return (
               <div key={task.lane} className="px-6 py-2">
@@ -150,7 +152,7 @@ export function TopTaskBar() {
 
                   {showSubPath ? (
                     <div className="rc-num truncate text-[10.5px] text-[var(--text-muted)]">
-                      {task.currentPath}
+                      {displaySubPath}
                     </div>
                   ) : null}
                 </div>

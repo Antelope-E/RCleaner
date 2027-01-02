@@ -259,7 +259,7 @@ pub fn find_duplicates_with_progress(
                 skipped.push(DuplicateSkip {
                     path,
                     reason: SkipReason::ProtectedPath,
-                    detail: "protected chat database or AI model weight skipped".to_string(),
+                    detail: "属于受保护的聊天记录数据库或模型文件，已安全跳过".to_string(),
                 });
                 continue;
             }
@@ -271,7 +271,7 @@ pub fn find_duplicates_with_progress(
                     skipped.push(DuplicateSkip {
                         path,
                         reason: SkipReason::CloudPlaceholder,
-                        detail: format!("skipped offline/cloud placeholder (attrs=0x{attrs:08X})"),
+                        detail: "云端未下载文件已保护跳过".to_string(),
                     });
                     continue;
                 }
@@ -281,7 +281,7 @@ pub fn find_duplicates_with_progress(
                     skipped.push(DuplicateSkip {
                         path,
                         reason: SkipReason::SymlinkOrReparsePoint,
-                        detail: "skipped disallowed reparse point file".to_string(),
+                        detail: "检测到快捷链接或特殊系统映射，已安全跳过".to_string(),
                     });
                     continue;
                 }
@@ -292,8 +292,16 @@ pub fn find_duplicates_with_progress(
                 Err(err) => {
                     skipped.push(DuplicateSkip {
                         path,
-                        reason: SkipReason::IoError(err.to_string()),
-                        detail: err.to_string(),
+                        reason: SkipReason::IoError("读取文件信息失败，已跳过".to_string()),
+                        detail: if err.io_error().is_some_and(|e| {
+                            e.kind() == std::io::ErrorKind::PermissionDenied
+                                || matches!(e.raw_os_error(), Some(5) | Some(740))
+                        }) {
+                            "权限不足，无法读取文件信息"
+                        } else {
+                            "读取文件信息失败，已跳过"
+                        }
+                        .to_string(),
                     });
                     continue;
                 }
@@ -362,8 +370,8 @@ pub fn find_duplicates_with_progress(
             if cfg!(windows) && id_info.is_none() {
                 skipped.push(DuplicateSkip {
                     path: cand.path,
-                    reason: SkipReason::IoError("无法获取文件唯一标识，已保守跳过".to_string()),
-                    detail: "cannot query FileIdentity; skipped conservatively to preserve hardlink dedup".to_string(),
+                    reason: SkipReason::IoError("无法获取文件唯一标识，已安全跳过".to_string()),
+                    detail: "无法获取文件唯一标识，已安全跳过".to_string(),
                 });
                 continue;
             }
@@ -386,9 +394,7 @@ pub fn find_duplicates_with_progress(
                     skipped.push(DuplicateSkip {
                         path: cand.path,
                         reason: SkipReason::ProtectedPath,
-                        detail: format!(
-                            "hardlink inode appears {count_in_bucket} times inside scan scope ({link_count} total links); all links excluded to prevent 0-byte reclaim"
-                        ),
+                        detail: "文件存在硬链接引用，为防止误删已安全跳过".to_string(),
                     });
                     continue;
                 }
@@ -397,9 +403,7 @@ pub fn find_duplicates_with_progress(
                     skipped.push(DuplicateSkip {
                         path: cand.path,
                         reason: SkipReason::ProtectedPath,
-                        detail: format!(
-                            "hardlink has {link_count} links ({count_in_bucket} inside scan scope); excluded conservatively"
-                        ),
+                        detail: "文件存在外部硬链接引用，为防止误删已安全跳过".to_string(),
                     });
                     continue;
                 }
@@ -752,27 +756,21 @@ fn open_file_no_recall_verified(
 
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     if unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }.is_err() {
-        return Err(std::io::Error::other(
-            "failed to query file identity on opened handle",
-        ));
+        return Err(std::io::Error::other("无法读取文件校验信息"));
     }
     if is_cloud_placeholder_attributes(info.dwFileAttributes) {
-        return Err(std::io::Error::other(
-            "file became a cloud placeholder before hashing",
-        ));
+        return Err(std::io::Error::other("云端未下载文件已保护跳过"));
     }
     if (info.dwFileAttributes & 0x0000_0400) != 0
         && safety::is_disallowed_reparse_point(path).unwrap_or(true)
     {
         return Err(std::io::Error::other(
-            "file is a disallowed reparse point",
+            "检测到快捷链接或特殊系统映射，已安全跳过",
         ));
     }
     let actual_size = ((info.nFileSizeHigh as u64) << 32) | (info.nFileSizeLow as u64);
     if actual_size != expected_size {
-        return Err(std::io::Error::other(format!(
-            "file size changed during duplicate scan (expected {expected_size}, got {actual_size})"
-        )));
+        return Err(std::io::Error::other("扫描期间文件大小发生变化，已跳过"));
     }
     let actual_identity = FileIdentity {
         volume_serial: info.dwVolumeSerialNumber,
@@ -780,9 +778,7 @@ fn open_file_no_recall_verified(
     };
     if let Some(expected_id) = expected_identity {
         if actual_identity != expected_id {
-            return Err(std::io::Error::other(
-                "file identity changed during duplicate scan",
-            ));
+            return Err(std::io::Error::other("扫描期间文件已变更，已跳过"));
         }
     }
     Ok(file)

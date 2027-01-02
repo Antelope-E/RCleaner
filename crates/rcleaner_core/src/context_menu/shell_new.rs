@@ -196,32 +196,32 @@ pub(crate) fn save_disabled_snapshot(
     let reg_path = disabled_dir.join(&snap.reg_backup_file);
     let reg_bytes = export_shell_new_reg_backup(snap.hive, &snap.active_subkey, &snap.tree);
     atomic_write_bytes(&reg_path, &reg_bytes)?;
-    let reg_meta = fs::metadata(&reg_path).map_err(|e| CoreError::Snapshot {
+    let reg_meta = fs::metadata(&reg_path).map_err(|_| CoreError::Snapshot {
         path: reg_path.clone(),
-        reason: format!("校验 ShellNew .reg 备份失败: {e}"),
+        reason: "保存新建菜单备份失败，请稍后重试".to_string(),
     })?;
     if reg_meta.len() < 4 {
         return Err(CoreError::Snapshot {
             path: reg_path,
-            reason: "生成的 ShellNew .reg 备份内容异常为空".to_string(),
+            reason: "生成的新建菜单备份内容为空".to_string(),
         });
     }
 
     let json_path = snapshot_json_path(disabled_dir, &snap.id);
-    let json_bytes = serde_json::to_vec_pretty(snap).map_err(|e| CoreError::Snapshot {
+    let json_bytes = serde_json::to_vec_pretty(snap).map_err(|_| CoreError::Snapshot {
         path: json_path.clone(),
-        reason: format!("序列化 ShellNew 托管快照失败: {e}"),
+        reason: "保存新建菜单备份记录失败，请稍后重试".to_string(),
     })?;
     atomic_write_bytes(&json_path, &json_bytes)?;
 
-    let verify_bytes = fs::read(&json_path).map_err(|e| CoreError::Snapshot {
+    let verify_bytes = fs::read(&json_path).map_err(|_| CoreError::Snapshot {
         path: json_path.clone(),
-        reason: format!("校验 ShellNew 托管快照落盘失败: {e}"),
+        reason: "校验新建菜单备份记录失败，请稍后重试".to_string(),
     })?;
     let _: ShellNewDisabledSnapshot =
-        serde_json::from_slice(&verify_bytes).map_err(|e| CoreError::Snapshot {
+        serde_json::from_slice(&verify_bytes).map_err(|_| CoreError::Snapshot {
             path: json_path.clone(),
-            reason: format!("反序列化校验 ShellNew 托管快照失败: {e}"),
+            reason: "新建菜单备份记录格式异常，已中止操作".to_string(),
         })?;
     Ok(json_path)
 }
@@ -441,7 +441,7 @@ pub(crate) fn apply_shell_new_toggle_tx(
             if !verified {
                 let _ = ops.delete_tree(snap.hive, &snap.active_subkey);
                 return Err(CoreError::Other(
-                    "回放校验 ShellNew 快照失败，已回滚并保留托管快照".to_string(),
+                    "恢复新建菜单项校验失败，已自动恢复原状并保留备份".to_string(),
                 ));
             }
             remove_disabled_snapshot_record(disabled_dir, &snap.id)?;
@@ -1007,6 +1007,14 @@ mod win_shell_new {
 
     struct WindowsShellNewTxOps;
 
+    fn shell_new_win32_msg(code: u32, fallback: &str) -> String {
+        if matches!(code, 5 | 740) {
+            "没有权限修改此新建菜单项，请以管理员身份运行后重试".to_string()
+        } else {
+            fallback.to_string()
+        }
+    }
+
     impl ShellNewTxOps for WindowsShellNewTxOps {
         fn key_exists(&self, hive: RegistryHive, subkey: &str) -> CoreResult<bool> {
             let root = hkey_for_hive(hive).ok_or_else(|| CoreError::ProtectedTarget {
@@ -1019,7 +1027,7 @@ mod win_shell_new {
                 Err(code) => Err(CoreError::Win32 {
                     api: "RegOpenKeyExW(shell_new_exists)",
                     code,
-                    message: format!("无法探查目标菜单项（错误码 {code}）"),
+                    message: shell_new_win32_msg(code, "无法检查该新建菜单项，请稍后重试"),
                 }),
             }
         }
@@ -1034,14 +1042,20 @@ mod win_shell_new {
                 |code| CoreError::Win32 {
                     api: "RegOpenKeyExW(shell_new_src)",
                     code,
-                    message: format!("无权修改原新建菜单项（错误码 {code}）"),
+                    message: shell_new_win32_msg(
+                        code,
+                        "没有权限修改此新建菜单项，请以管理员身份运行后重试",
+                    ),
                 },
             )?;
             let _ = open_reg_key(root, parent, KEY_READ | DELETE_RIGHT | KEY_WOW64_64KEY).map_err(
                 |code| CoreError::Win32 {
                     api: "RegOpenKeyExW(shell_new_src_parent)",
                     code,
-                    message: format!("无权调整父级菜单项（错误码 {code}）"),
+                    message: shell_new_win32_msg(
+                        code,
+                        "没有权限调整此新建菜单项，请以管理员身份运行后重试",
+                    ),
                 },
             )?;
             Ok(())
@@ -1061,7 +1075,10 @@ mod win_shell_new {
             .map_err(|code| CoreError::Win32 {
                 api: "RegOpenKeyExW(shell_new_dst_parent)",
                 code,
-                message: format!("无权在目标位置创建菜单项（错误码 {code}）"),
+                message: shell_new_win32_msg(
+                    code,
+                    "没有权限恢复此新建菜单项，请以管理员身份运行后重试",
+                ),
             })?;
             Ok(())
         }
@@ -1075,13 +1092,13 @@ mod win_shell_new {
                 CoreError::Win32 {
                     api: "RegOpenKeyExW(shell_new_read)",
                     code,
-                    message: format!("读取原新建菜单项失败（错误码 {code}）"),
+                    message: shell_new_win32_msg(code, "读取原新建菜单项失败，请稍后重试"),
                 }
             })?;
             snapshot_reg_key_tree(guard.0, 4).map_err(|code| CoreError::Win32 {
                 api: "snapshot_reg_key_tree(shell_new)",
                 code,
-                message: format!("备份原新建菜单项失败，已中止切换（错误码 {code}）"),
+                message: shell_new_win32_msg(code, "备份原新建菜单项失败，已中止切换"),
             })
         }
 
@@ -1104,7 +1121,7 @@ mod win_shell_new {
             .map_err(|code| CoreError::Win32 {
                 api: "RegCreateKeyExW(shell_new_parent)",
                 code,
-                message: format!("打开目标父级菜单项失败（错误码 {code}）"),
+                message: shell_new_win32_msg(code, "打开新建菜单配置位置失败，请稍后重试"),
             })?;
 
             let created_new = match write_reg_key_tree_with_disposition(
@@ -1122,7 +1139,10 @@ mod win_shell_new {
                     return Err(CoreError::Win32 {
                         api: "write_reg_key_tree(shell_new)",
                         code: err.code,
-                        message: format!("写入目标新建菜单项失败（错误码 {}）", err.code),
+                        message: shell_new_win32_msg(
+                            err.code,
+                            "写入新建菜单项失败，请稍后重试",
+                        ),
                     });
                 }
             };
@@ -1142,7 +1162,7 @@ mod win_shell_new {
             delete_reg_tree(root, Some(subkey)).map_err(|code| CoreError::Win32 {
                 api: "RegDeleteTreeW(shell_new)",
                 code,
-                message: format!("清理原新建菜单项失败（错误码 {code}）"),
+                message: shell_new_win32_msg(code, "移除原新建菜单项失败，请稍后重试"),
             })
         }
 

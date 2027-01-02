@@ -381,7 +381,7 @@ pub fn build_task_xml(spec: &ScheduledTaskSpec) -> CoreResult<String> {
 
 fn validate_skip_uac_exe_path(exe_path: &Path) -> CoreResult<String> {
     let raw = exe_path.to_string_lossy();
-    validate_strict_local_path(&raw, "skip-UAC executable path", true)
+    validate_strict_local_path(&raw, "自动管理员启动程序路径", true)
 }
 
 fn xml_unescape(input: &str) -> String {

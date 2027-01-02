@@ -1064,7 +1064,7 @@ pub fn run_batch_upgrades(
                 package_id: trimmed.to_string(),
                 status: PackageUpgradeStatus::Cancelled,
                 exit_code: None,
-                detail: "cancelled before starting package upgrade".to_string(),
+                detail: "已取消更新".to_string(),
             });
             continue;
         }
@@ -1074,7 +1074,7 @@ pub fn run_batch_upgrades(
                 package_id: String::new(),
                 status: PackageUpgradeStatus::Skipped,
                 exit_code: None,
-                detail: "empty package ID skipped".to_string(),
+                detail: "已跳过无效条目".to_string(),
             });
             continue;
         }
@@ -1104,7 +1104,7 @@ pub fn run_batch_upgrades(
                     package_id: trimmed.to_string(),
                     status: PackageUpgradeStatus::Succeeded,
                     exit_code: Some(0),
-                    detail: "upgrade completed successfully".to_string(),
+                    detail: "更新成功".to_string(),
                 });
             }
             Ok(raw)
@@ -1153,9 +1153,9 @@ pub fn run_batch_upgrades(
                     status: PackageUpgradeStatus::Cancelled,
                     exit_code: Some(raw.exit_code),
                     detail: if raw.exit_code == WIN32_EXIT_UAC_CANCELLED {
-                        "用户取消了权限提升（错误码 1223）".to_string()
+                        "已取消权限确认，未继续更新".to_string()
                     } else {
-                        "安装已被用户取消（错误码 1602）".to_string()
+                        "已取消安装".to_string()
                     },
                 });
             }
@@ -1176,7 +1176,7 @@ pub fn run_batch_upgrades(
                     package_id: trimmed.to_string(),
                     status: PackageUpgradeStatus::Cancelled,
                     exit_code: None,
-                    detail: "cancelled during package upgrade".to_string(),
+                    detail: "已取消更新".to_string(),
                 });
             }
             Err(err) => {
@@ -1890,57 +1890,16 @@ fn is_progress_or_spinner_line(trimmed: &str) -> bool {
         && trimmed.chars().any(|c| matches!(c, '█' | '▒' | '░' | '▓'))
 }
 
-fn extract_winget_error_detail(stdout: &str, stderr: &str, exit_code: i32) -> String {
-    let friendly = match exit_code {
-        WINGET_EXIT_UPDATE_FAILED => {
-            Some("安装器返回错误，未能完成更新（错误码 0x8A150020）")
-        }
-        WIN32_EXIT_INSTALL_ALREADY_RUNNING => {
-            Some("另一个安装程序正在运行，请等待其完成后重试（错误码 1618）")
-        }
-        WIN32_EXIT_USER_CANCELLED => Some("安装已被用户取消（错误码 1602）"),
-        WIN32_EXIT_UAC_CANCELLED => Some("用户取消了权限提升（错误码 1223）"),
-        WIN32_EXIT_ELEVATION_REQUIRED => Some("需要管理员权限才能升级此程序（错误码 740）"),
-        _ => None,
-    };
-    let clean_err = strip_ansi_and_bom(stderr).replace("\r\n", "\n");
-    let meaningful_err: Vec<String> = clean_err
-        .split('\n')
-        .map(|line| line.rsplit('\r').next().unwrap_or(line).trim().to_string())
-        .filter(|line| !is_progress_or_spinner_line(line))
-        .collect();
-    if !meaningful_err.is_empty() {
-        let joined_err = meaningful_err.join(" | ");
-        let err_limited: String = joined_err.chars().take(300).collect();
-        return match friendly {
-            Some(prefix) => format!("{prefix}：{err_limited}"),
-            None => err_limited,
-        };
+fn extract_winget_error_detail(_stdout: &str, _stderr: &str, exit_code: i32) -> String {
+    match exit_code {
+        WINGET_EXIT_UPDATE_FAILED => "更新失败，请稍后重试或前往官网下载最新版",
+        WIN32_EXIT_INSTALL_ALREADY_RUNNING => "另一个安装程序正在运行，请等待其完成后重试",
+        WIN32_EXIT_USER_CANCELLED => "已取消安装",
+        WIN32_EXIT_UAC_CANCELLED => "已取消权限确认，未继续更新",
+        WIN32_EXIT_ELEVATION_REQUIRED => "需要以管理员身份运行才能更新此软件",
+        _ => "更新失败，请稍后重试或前往官网下载最新版",
     }
-    let clean_out = strip_ansi_and_bom(stdout).replace("\r\n", "\n");
-    let meaningful: Vec<String> = clean_out
-        .split('\n')
-        .map(|line| line.rsplit('\r').next().unwrap_or(line).trim().to_string())
-        .filter(|line| !is_progress_or_spinner_line(line))
-        .collect();
-    if meaningful.is_empty() {
-        return friendly
-            .map(ToString::to_string)
-            .unwrap_or_else(|| format!("WinGet 退出，错误码 {exit_code}"));
-    }
-    let start = meaningful.len().saturating_sub(2);
-    let joined = meaningful[start..].join(" | ");
-    let limited: String = joined.chars().take(300).collect();
-    if limited.is_empty() {
-        friendly
-            .map(ToString::to_string)
-            .unwrap_or_else(|| format!("WinGet 退出，错误码 {exit_code}"))
-    } else {
-        match friendly {
-            Some(prefix) => format!("{prefix}：{limited}"),
-            None => limited,
-        }
-    }
+    .to_string()
 }
 
 fn is_no_updates_message(line: &str) -> bool {
@@ -2480,7 +2439,8 @@ mod tests {
         assert!(report.outcomes[0].detail.contains("重启"));
         assert!(report.outcomes[1].detail.contains("重启"));
         assert!(report.outcomes[2].detail.contains("最新"));
-        assert!(report.outcomes[3].detail.contains("hash mismatch"));
+        assert!(report.outcomes[3].detail.contains("更新失败"));
+        assert!(!report.outcomes[3].detail.contains("hash mismatch"));
     }
 
     #[test]
@@ -2531,10 +2491,11 @@ mod tests {
         assert_eq!(rep.items.len(), 1);
         assert_eq!(rep.items[0].id, "Acme.JaSample");
 
-        assert!(extract_winget_error_detail("", "", WINGET_EXIT_UPDATE_FAILED).contains("0x8A150020"));
-        assert!(extract_winget_error_detail("", "", 1618).contains("1618"));
-        assert!(extract_winget_error_detail("", "", 1602).contains("1602"));
-        assert!(extract_winget_error_detail("", "", 740).contains("740"));
+        assert!(extract_winget_error_detail("", "", WINGET_EXIT_UPDATE_FAILED).contains("更新失败"));
+        assert!(extract_winget_error_detail("", "", 1618).contains("另一个安装程序正在运行"));
+        assert!(extract_winget_error_detail("", "", 1602).contains("已取消安装"));
+        assert!(extract_winget_error_detail("", "", 1223).contains("已取消权限确认"));
+        assert!(extract_winget_error_detail("", "", 740).contains("管理员身份运行"));
 
         // Verify both tight w=1 and w=2 ellipsis rows preserve Id first char and Version column.
         let ellipsis_w1 = "Name               Id              Version   Available Source\n\
@@ -2913,7 +2874,8 @@ mod tests {
             report.outcomes[2].detail,
             "当前无可适用的更新（可能已是最新或架构不匹配）"
         );
-        assert!(report.outcomes[3].detail.contains("Real failure reason from stdout"));
+        assert!(report.outcomes[3].detail.contains("更新失败"));
+        assert!(!report.outcomes[3].detail.contains("Real failure reason from stdout"));
 
         // Footer tightening: app names containing "upgrade available" / "升级可用" must NOT stop parsing.
         let tricky = "Name                        Id                Version Available Source\n\

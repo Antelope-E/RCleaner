@@ -2251,7 +2251,7 @@ dependencies = [
 
 [[package]]
 name = "rcleaner-desktop"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "rcleaner_core",
  "serde",
@@ -2265,7 +2265,7 @@ dependencies = [
 
 [[package]]
 name = "rcleaner_core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "blake3",
  "rayon",

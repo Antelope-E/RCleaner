@@ -469,7 +469,7 @@ export function DuplicatesPage() {
         <EmptyState
           icon={<Copy className="h-5 w-5" strokeWidth={1.65} />}
           title="添加目录后开始查找"
-          description="按文件内容精确比对，自动跳过硬链接与云端占位文件。"
+          description="按文件内容精确比对，自动跳过系统共享链接与未下载的云盘文件。"
         />
       ) : report.groups.length === 0 ? (
         <EmptyState
@@ -486,7 +486,7 @@ export function DuplicatesPage() {
               {formatBytes(selectedBytes)}）
               {report.skipped_hardlinks > 0 || report.skipped_cloud_placeholders > 0 ? (
                 <span className="ml-2 text-[11px] text-[var(--text-muted)]">
-                  · 已跳过硬链接 {report.skipped_hardlinks}、云端占位 {report.skipped_cloud_placeholders}
+                  · 已跳过系统共享链接 {report.skipped_hardlinks}、云端未下载文件 {report.skipped_cloud_placeholders}
                 </span>
               ) : null}
             </span>

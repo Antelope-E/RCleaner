@@ -60,14 +60,14 @@ fn validate_clsid_host_paths_for_blocking_with(
         if is_system_binary_path_with(&p, env) {
             return Err(CoreError::ProtectedTarget {
                 target: normalized_clsid.to_string(),
-                reason: "该 CLSID 宿主位于系统核心二进制目录，禁止加入全局阻止列表".to_string(),
+                reason: "该右键扩展属于 Windows 系统核心组件，已受保护不可屏蔽".to_string(),
             });
         }
         let pe = pe_for_path(&p);
         if is_microsoft_system_pe_with(&p, pe.as_ref(), env) {
             return Err(CoreError::ProtectedTarget {
                 target: normalized_clsid.to_string(),
-                reason: "该 CLSID 宿主为 Microsoft 系统组件，禁止加入全局阻止列表".to_string(),
+                reason: "该右键扩展属于 Windows 系统核心组件，已受保护不可屏蔽".to_string(),
             });
         }
     }
@@ -82,7 +82,7 @@ pub fn validate_clsid_for_blocking(clsid: &str, blocked: bool) -> CoreResult<Str
     if !is_valid_braced_guid(trimmed) {
         return Err(CoreError::UnsafePath {
             path: clsid.to_string(),
-            reason: "CLSID 必须是合法的 {8-4-4-4-12} 花括号 GUID".to_string(),
+            reason: "扩展标识格式无效，无法加入屏蔽列表".to_string(),
         });
     }
     let norm = trimmed.to_ascii_uppercase();
@@ -90,7 +90,7 @@ pub fn validate_clsid_for_blocking(clsid: &str, blocked: bool) -> CoreResult<Str
         if is_protected_classic_clsid(trimmed) {
             return Err(CoreError::ProtectedTarget {
                 target: trimmed.to_string(),
-                reason: "受保护的系统核心 CLSID 禁止加入全局阻止列表".to_string(),
+                reason: "该右键扩展属于 Windows 系统核心组件，已受保护不可屏蔽".to_string(),
             });
         }
         #[cfg(windows)]
@@ -322,13 +322,23 @@ mod win_blocked {
             .map_err(|code| CoreError::Win32 {
                 api: "RegCreateKeyExW(Blocked)",
                 code,
-                message: format!("无法打开或创建全局阻止列表（错误码 {code}）"),
+                message: if matches!(code, 5 | 740) {
+                    "没有权限修改屏蔽列表，请以管理员身份运行后重试"
+                } else {
+                    "无法打开或创建屏蔽列表，请稍后重试"
+                }
+                .to_string(),
             })?;
             let label = display_label.map(str::trim).unwrap_or("");
             set_reg_sz(guard.0, Some(&norm), label).map_err(|code| CoreError::Win32 {
                 api: "RegSetValueExW(Blocked)",
                 code,
-                message: format!("写入阻止项「{norm}」失败（错误码 {code}）"),
+                message: if matches!(code, 5 | 740) {
+                    "没有权限屏蔽该右键扩展，请以管理员身份运行后重试"
+                } else {
+                    "添加至屏蔽列表失败，请稍后重试"
+                }
+                .to_string(),
             })?;
         } else {
             match open_reg_key(root, BLOCKED_SHELL_EXT_SUBKEY, KEY_READ | KEY_SET_VALUE | KEY_WOW64_64KEY) {
@@ -336,7 +346,12 @@ mod win_blocked {
                     delete_reg_value(guard.0, Some(&norm)).map_err(|code| CoreError::Win32 {
                         api: "RegDeleteValueW(Blocked)",
                         code,
-                        message: format!("移除阻止项「{norm}」失败（错误码 {code}）"),
+                        message: if matches!(code, 5 | 740) {
+                            "没有权限解除该右键扩展的屏蔽，请以管理员身份运行后重试"
+                        } else {
+                            "从屏蔽列表移除失败，请稍后重试"
+                        }
+                        .to_string(),
                     })?;
                 }
                 Err(code) if code == windows::Win32::Foundation::ERROR_FILE_NOT_FOUND.0 => {}
@@ -344,7 +359,12 @@ mod win_blocked {
                     return Err(CoreError::Win32 {
                         api: "RegOpenKeyExW(Blocked)",
                         code,
-                        message: format!("无法打开全局阻止列表（错误码 {code}）"),
+                        message: if matches!(code, 5 | 740) {
+                            "没有权限读取屏蔽列表，请以管理员身份运行后重试"
+                        } else {
+                            "无法打开屏蔽列表，请稍后重试"
+                        }
+                        .to_string(),
                     });
                 }
             }

@@ -29,6 +29,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CustomSelect } from '../components/CustomSelect';
 import { formatBytes } from '../components/EmptyState';
+import { sanitizeUserDetail } from '../i18n/labels';
 import {
   navigateTo,
   pushToast,
@@ -146,7 +147,9 @@ export function SettingsPage() {
       const res = await purgeBackupStorage(scope);
       if (mountedRef.current) setPurgeConfirm((prev) => ({ ...prev, open: false }));
       if (res.failed_paths.length > 0 && res.deleted_files === 0) {
-        pushToast('warning', `未能清理${label}`, res.failed_paths[0]?.[1]);
+        const rawErr = res.failed_paths[0]?.[1];
+        const safeErr = rawErr ? sanitizeUserDetail(rawErr, '未能完成清理，请检查权限或文件占用后重试') : undefined;
+        pushToast('warning', `未能清理${label}`, safeErr);
       } else {
         pushToast(
           res.failed_paths.length > 0 ? 'warning' : 'success',
@@ -338,7 +341,7 @@ export function SettingsPage() {
               </div>
               <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                 {skipUacPathMismatch
-                  ? '检测到程序路径已变更，原免提权启动任务已失效，请重新开启管理员运行以更新路径。'
+                  ? '检测到程序位置已变化，原自动管理员启动配置已失效，请重新开启以更新路径。'
                   : '开启后每次启动自动以管理员身份运行'}
               </p>
             </div>

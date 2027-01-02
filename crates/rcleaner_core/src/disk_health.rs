@@ -879,11 +879,11 @@ pub fn load_disk_health_ledger(path: &Path) -> CoreResult<DiskHealthLedger> {
                 return Ok(empty_disk_health_ledger());
             }
             Err(rename_err) => {
+                let _ = (parse_err, rename_err);
                 return Err(CoreError::Snapshot {
                     path: path.to_path_buf(),
-                    reason: format!(
-                        "磁盘健康账本 JSON 解析失败（{parse_err}），且隔离损坏文件失败：{rename_err}"
-                    ),
+                    reason: "磁盘健康记录文件已损坏且无法备份隔离，请检查文件权限后重试"
+                        .to_string(),
                 });
             }
         },
@@ -891,10 +891,7 @@ pub fn load_disk_health_ledger(path: &Path) -> CoreResult<DiskHealthLedger> {
     if ledger.schema_version == 0 || ledger.schema_version > DISK_HEALTH_LEDGER_SCHEMA_VERSION {
         return Err(CoreError::Snapshot {
             path: path.to_path_buf(),
-            reason: format!(
-                "不支持的磁盘健康账本 schema_version {}（允许 1..={DISK_HEALTH_LEDGER_SCHEMA_VERSION}）",
-                ledger.schema_version
-            ),
+            reason: "磁盘健康记录文件版本不受支持，请更新应用或重置记录".to_string(),
         });
     }
     Ok(ledger)
@@ -1060,13 +1057,13 @@ pub fn set_disk_tbw_budget(
 ) -> CoreResult<DiskHealthLedger> {
     let uid = disk_uid.trim();
     if uid.is_empty() {
-        return Err(CoreError::Other("磁盘标识 disk_uid 不能为空".to_string()));
+        return Err(CoreError::Other("未能识别所选磁盘，请刷新后重试".to_string()));
     }
     if let Some(gb) = tbw_budget_gb {
         if !(MIN_TBW_BUDGET_GB..=MAX_TBW_BUDGET_GB).contains(&gb) {
-            return Err(CoreError::Other(format!(
-                "TBW 预算必须在 {MIN_TBW_BUDGET_GB}..={MAX_TBW_BUDGET_GB} GB（最高 100,000 TB）之间"
-            )));
+            return Err(CoreError::Other(
+                "写入寿命预算（TBW）需在 1 至 100,000,000 GB（最高 100,000 TB）之间".to_string(),
+            ));
         }
     }
 
@@ -1146,7 +1143,7 @@ pub fn format_disk_health_text_report(
         disk.disk_index
     ));
     if !disk.disk_uid.trim().is_empty() {
-        out.push_str(&format!("稳定标识: {}\n", disk.disk_uid));
+        out.push_str(&format!("设备识别码: {}\n", disk.disk_uid));
     }
     out.push_str(&format!("型号: {}\n", disk.model));
     out.push_str(&format!("接口总线: {}\n", bus_kind_label_zh(disk.bus_type)));
@@ -1234,7 +1231,7 @@ pub fn format_disk_health_text_report(
     }
 
     if let Some(ref ext) = disk.nvme_extended {
-        out.push_str("\n[NVMe 扩展遥测]\n");
+        out.push_str("\n[NVMe 详细健康指标]\n");
         out.push_str(&format!("主机读命令数: {}\n", ext.host_read_commands));
         out.push_str(&format!("主机写命令数: {}\n", ext.host_write_commands));
         out.push_str(&format!(
@@ -1788,8 +1785,8 @@ mod win32_probe {
     const NVME_LOG_PAGE_HEALTH_INFO: u32 = 2;
 
     const UNSUPPORTED_NOTE: &str = "当前磁盘控制器或 USB 桥接不支持读取底层 S.M.A.R.T. 信息";
-    const NVME_ELEVATION_NOTE: &str = "开启管理员运行以读取 NVMe 底层读写量与健康指标";
-    const SATA_ELEVATION_NOTE: &str = "开启管理员运行以读取 SATA 底层 S.M.A.R.T. 健康指标";
+    const NVME_ELEVATION_NOTE: &str = "需要以管理员身份运行以读取 NVMe 硬盘健康信息";
+    const SATA_ELEVATION_NOTE: &str = "需要以管理员身份运行以读取 SATA 硬盘健康信息";
 
     #[link(name = "kernel32")]
     extern "system" {
@@ -2073,9 +2070,9 @@ mod win32_probe {
                 disk.telemetry_note = Some(UNSUPPORTED_NOTE.to_string());
                 return false;
             }
-            Err(code) => {
+            Err(_) => {
                 disk.telemetry_status = DiskHealthTelemetryStatus::ReadError;
-                disk.telemetry_note = Some(format!("打开 NVMe 设备失败（Win32 {code}）"));
+                disk.telemetry_note = Some("无法打开 NVMe 硬盘设备，请稍后重试".to_string());
                 return false;
             }
         };
@@ -2127,9 +2124,9 @@ mod win32_probe {
                 disk.telemetry_note = Some(UNSUPPORTED_NOTE.to_string());
                 false
             }
-            Err(code) => {
+            Err(_) => {
                 disk.telemetry_status = DiskHealthTelemetryStatus::ReadError;
-                disk.telemetry_note = Some(format!("读取 NVMe 健康日志失败（Win32 {code}）"));
+                disk.telemetry_note = Some("无法读取 NVMe 硬盘健康指标，请稍后重试".to_string());
                 false
             }
         }
@@ -2148,9 +2145,9 @@ mod win32_probe {
                 disk.telemetry_note = Some(UNSUPPORTED_NOTE.to_string());
                 return false;
             }
-            Err(code) => {
+            Err(_) => {
                 disk.telemetry_status = DiskHealthTelemetryStatus::ReadError;
-                disk.telemetry_note = Some(format!("打开 SATA 设备失败（Win32 {code}）"));
+                disk.telemetry_note = Some("无法打开 SATA 硬盘设备，请稍后重试".to_string());
                 return false;
             }
         };
@@ -2205,7 +2202,7 @@ mod win32_probe {
                 return false;
             }
             disk.telemetry_status = DiskHealthTelemetryStatus::ReadError;
-            disk.telemetry_note = Some(format!("读取 SATA S.M.A.R.T. 失败（Win32 {code}）"));
+            disk.telemetry_note = Some("无法读取 SATA 硬盘健康指标，请稍后重试".to_string());
             return false;
         }
         if output.driver_status.b_driver_error != 0 {

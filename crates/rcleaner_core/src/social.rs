@@ -554,20 +554,20 @@ fn read_config_file_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<
     if has_disallowed_reparse_in_ancestor_chain(path).unwrap_or(true) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
-            "config path or ancestor is a reparse point",
+            "配置文件路径包含快捷链接或特殊系统映射，已拒绝读取",
         ));
     }
     let meta = std::fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
-            "config path is a symlink",
+            "配置文件路径包含快捷链接或特殊系统映射，已拒绝读取",
         ));
     }
     if meta.len() > max_bytes {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("config file exceeds {max_bytes} byte limit"),
+            "配置文件体积超出安全限制，已跳过",
         ));
     }
     let file = std::fs::File::open(path)?;
@@ -576,7 +576,7 @@ fn read_config_file_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Vec<
     if buf.len() as u64 > max_bytes {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("config file exceeds {max_bytes} byte limit"),
+            "配置文件体积超出安全限制，已跳过",
         ));
     }
     Ok(buf)

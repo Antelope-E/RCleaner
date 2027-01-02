@@ -651,19 +651,19 @@ impl SafetyContext {
         if trimmed.contains('%') {
             return Err(CoreError::UnsafePath {
                 path: raw.into_owned(),
-                reason: "target path contains unexpanded '%'".to_string(),
+                reason: "路径包含未展开的变量".to_string(),
             });
         }
         if contains_traversal_segment(trimmed) {
             return Err(CoreError::UnsafePath {
                 path: raw.into_owned(),
-                reason: "target path contains parent directory traversal ('..')".to_string(),
+                reason: "路径包含不支持的上级目录跳转".to_string(),
             });
         }
         if is_disallowed_unc_or_device_path(trimmed) {
             return Err(CoreError::UnsafePath {
                 path: raw.into_owned(),
-                reason: "UNC or device paths are not allowed as cleanup targets".to_string(),
+                reason: "不支持网络共享路径或设备路径".to_string(),
             });
         }
         if has_trailing_dot_or_space_segment(&strip_extended_drive_prefix(
@@ -671,7 +671,7 @@ impl SafetyContext {
         )) {
             return Err(CoreError::UnsafePath {
                 path: raw.into_owned(),
-                reason: "path segment ending in '.' or space is disallowed".to_string(),
+                reason: "路径名称不能以点或空格结尾".to_string(),
             });
         }
 
@@ -679,13 +679,13 @@ impl SafetyContext {
         if has_ads_or_non_drive_colon(&normalized) {
             return Err(CoreError::UnsafePath {
                 path: raw.into_owned(),
-                reason: "NTFS alternate data stream or unexpected ':' is disallowed".to_string(),
+                reason: "包含不支持的特殊路径格式".to_string(),
             });
         }
         if !is_absolute_windows_or_unix_path(&normalized) {
             return Err(CoreError::UnsafePath {
                 path: raw.into_owned(),
-                reason: "target path must be absolute".to_string(),
+                reason: "目标路径必须是完整绝对路径".to_string(),
             });
         }
 
@@ -693,7 +693,7 @@ impl SafetyContext {
         if is_drive_or_fs_root(&cmp) {
             return Err(CoreError::ProtectedTarget {
                 target: normalized,
-                reason: "drive or filesystem root cannot be cleaned directly".to_string(),
+                reason: "磁盘根目录受保护，禁止直接清理".to_string(),
             });
         }
 
@@ -701,7 +701,7 @@ impl SafetyContext {
             if cmp == *root_cmp {
                 return Err(CoreError::ProtectedTarget {
                     target: normalized,
-                    reason: format!("exact root directory for %{var}% is protected"),
+                    reason: format!("系统关键目录（{var}）受保护，禁止直接清理"),
                 });
             }
         }
@@ -709,29 +709,28 @@ impl SafetyContext {
         if is_protected_chat_database_cmp(&cmp) {
             return Err(CoreError::ProtectedTarget {
                 target: normalized,
-                reason: "IM chat history or core account database is permanently protected"
-                    .to_string(),
+                reason: "聊天记录与核心账号数据库已永久保护，禁止清理".to_string(),
             });
         }
 
         if is_protected_ai_model_weight_cmp(&cmp) {
             return Err(CoreError::ProtectedTarget {
                 target: normalized,
-                reason: "local AI model weight or blob file is permanently protected".to_string(),
+                reason: "本地 AI 模型权重文件已永久保护，禁止清理".to_string(),
             });
         }
 
         if is_protected_browser_credential_cmp(&cmp) {
             return Err(CoreError::ProtectedTarget {
                 target: normalized,
-                reason: "browser credentials, cookies, bookmarks, or history database is permanently protected".to_string(),
+                reason: "浏览器登录凭据、书签与历史记录已永久保护，禁止清理".to_string(),
             });
         }
 
         if self.is_protected_cmp(&cmp) {
             return Err(CoreError::ProtectedTarget {
                 target: normalized,
-                reason: "path matches a protected system or user document directory".to_string(),
+                reason: "属于受保护的系统或个人目录".to_string(),
             });
         }
 
@@ -751,22 +750,21 @@ impl SafetyContext {
             if (meta.file_attributes() & CLOUD_MASK) != 0 {
                 return Err(CoreError::ProtectedTarget {
                     target: lex_clean.to_string_lossy().into_owned(),
-                    reason: "offline or cloud placeholder file is protected from deletion"
-                        .to_string(),
+                    reason: "云端未下载文件已保护跳过".to_string(),
                 });
             }
         }
         if meta.file_type().is_symlink() {
             return Err(CoreError::ProtectedTarget {
                 target: lex_clean.to_string_lossy().into_owned(),
-                reason: "symbolic links cannot be deleted as cleanup targets".to_string(),
+                reason: "检测到快捷链接或特殊系统映射，已安全跳过".to_string(),
             });
         }
         let is_af_unix = is_af_unix_socket_file(&lex_clean);
         if !meta.file_type().is_file() && !is_af_unix {
             return Err(CoreError::UnsafePath {
                 path: lex_clean.to_string_lossy().into_owned(),
-                reason: "target is not a regular file".to_string(),
+                reason: "目标不是普通文件".to_string(),
             });
         }
 
@@ -780,10 +778,7 @@ impl SafetyContext {
             if is_disallowed_reparse_point(cur)? {
                 return Err(CoreError::ProtectedTarget {
                     target: lex_clean.to_string_lossy().into_owned(),
-                    reason: format!(
-                        "disallowed reparse point / junction detected at '{}'",
-                        cur.display()
-                    ),
+                    reason: "检测到快捷链接或特殊系统映射，已安全跳过".to_string(),
                 });
             }
             cursor = cur.parent();
@@ -794,11 +789,11 @@ impl SafetyContext {
         let canonical = if is_af_unix {
             let parent = lex_clean.parent().ok_or_else(|| CoreError::UnsafePath {
                 path: lex_clean.to_string_lossy().into_owned(),
-                reason: "socket file has no parent directory".to_string(),
+                reason: "目标路径缺少上级目录".to_string(),
             })?;
             let fname = lex_clean.file_name().ok_or_else(|| CoreError::UnsafePath {
                 path: lex_clean.to_string_lossy().into_owned(),
-                reason: "socket file has no file name".to_string(),
+                reason: "目标路径缺少文件名".to_string(),
             })?;
             fs::canonicalize(to_fs_path_for_long_io(parent))?.join(fname)
         } else {
@@ -1024,19 +1019,19 @@ where
     if has_ads_or_non_drive_colon(&normalized) {
         return Err(CoreError::UnsafePath {
             path: raw.to_string(),
-            reason: "alternate data stream or unexpected ':' in path".to_string(),
+            reason: "包含不支持的特殊路径格式".to_string(),
         });
     }
     if has_trailing_dot_or_space_segment(&normalized) {
         return Err(CoreError::UnsafePath {
             path: raw.to_string(),
-            reason: "path segment ending in '.' or space is not allowed".to_string(),
+            reason: "路径名称不能以点或空格结尾".to_string(),
         });
     }
     if !is_absolute_windows_or_unix_path(&normalized) {
         return Err(CoreError::UnsafePath {
             path: raw.to_string(),
-            reason: format!("expanded path '{normalized}' is not absolute"),
+            reason: "展开后的目标路径必须是完整绝对路径".to_string(),
         });
     }
 

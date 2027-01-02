@@ -943,7 +943,7 @@ export function ContextMenuPage() {
       <ConfirmModal
         open={Boolean(confirmBlockItem)}
         title="确认加入全局阻止"
-        description="将此右键扩展的 CLSID 加入 Windows 全局阻止列表，可防止软件更新后自动恢复右键项，随时可在「全局阻止」页签一键解除。"
+        description="将此右键扩展加入 Windows 全局屏蔽列表，可防止软件更新后自动恢复右键菜单，随时可在「全局阻止」页签一键恢复。"
         details={
           confirmBlockItem
             ? [

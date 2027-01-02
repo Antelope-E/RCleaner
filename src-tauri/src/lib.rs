@@ -61,10 +61,10 @@ pub fn run() {
                 if privilege::is_current_process_elevated() {
                     if let Ok(exe) = std::env::current_exe() {
                         let enable = action == privilege::PENDING_ACTION_ENABLE_SKIP_UAC;
-                        if let Err(err) = skip_uac::set_skip_uac_enabled(enable, &exe) {
+                        if skip_uac::set_skip_uac_enabled(enable, &exe).is_err() {
                             show_native_message_box(
                                 "RCleaner",
-                                &format!("未能更新自动管理员启动设置：{err}"),
+                                "未能更新自动管理员启动设置，请确认当前具备管理员权限",
                                 false,
                             );
                         }
@@ -244,10 +244,10 @@ pub fn run() {
 
     let app = match builder.build(tauri::generate_context!()) {
         Ok(app) => app,
-        Err(err) => {
+        Err(_) => {
             show_native_message_box(
                 "RCleaner 启动失败",
-                &format!("未能初始化桌面窗口：{err}"),
+                "程序主窗口初始化失败，请重试或重新安装",
                 true,
             );
             return;
@@ -1166,11 +1166,15 @@ mod tests {
         // 403 / 407 report explicit error without throttling.
         let (res_403, persist_403) = evaluate_release_response("1.0.0", 403, b"", 1_000);
         assert_eq!(res_403.status, "offline_or_error");
-        assert!(res_403.message.unwrap().contains("403"));
+        let msg_403 = res_403.message.unwrap();
+        assert!(msg_403.contains("频繁"));
+        assert!(!msg_403.contains("403"));
         assert!(!persist_403);
         let (res_407, persist_407) = evaluate_release_response("1.0.0", 407, b"", 1_000);
         assert_eq!(res_407.status, "offline_or_error");
-        assert!(res_407.message.unwrap().contains("407"));
+        let msg_407 = res_407.message.unwrap();
+        assert!(msg_407.contains("代理"));
+        assert!(!msg_407.contains("407"));
         assert!(!persist_407);
 
         // 200 draft / prerelease / empty tag must NOT report up_to_date or persist throttle.

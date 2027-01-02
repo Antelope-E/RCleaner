@@ -1115,9 +1115,9 @@ pub fn preview_leftovers_with_env(
                 kind: LeftoverKind::InstallDirectory,
                 recommended_delete: !app.install_location_inferred,
                 reason: if app.install_location_inferred {
-                    "inferred application directory; review before removal".to_string()
+                    "推测的程序安装目录，删除前请确认".to_string()
                 } else {
-                    "application install directory still exists".to_string()
+                    "程序安装目录仍然存在".to_string()
                 },
             });
         }
@@ -1136,7 +1136,7 @@ pub fn preview_leftovers_with_env(
                 path: cache_dir,
                 kind: LeftoverKind::AppCache,
                 recommended_delete: true,
-                reason: "application cache folder under %LOCALAPPDATA%".to_string(),
+                reason: "应用本地缓存目录".to_string(),
             });
         }
         let local_cfg = base.join(&safe_name);
@@ -1145,7 +1145,7 @@ pub fn preview_leftovers_with_env(
                 path: local_cfg,
                 kind: LeftoverKind::UserConfig,
                 recommended_delete: false,
-                reason: "user configuration directory; review manually before removal".to_string(),
+                reason: "用户配置目录，删除前请手动确认".to_string(),
             });
         }
     }
@@ -2240,31 +2240,29 @@ fn remove_dir_safe_with_deleter(
         if let Some(bad) = blocked_reparse.borrow().as_ref() {
             return Err(CoreError::ProtectedTarget {
                 target: bad.to_string_lossy().into_owned(),
-                reason: "disallowed reparse point encountered inside leftover directory"
-                    .to_string(),
+                reason: "残留目录内包含快捷链接或特殊系统映射，已安全跳过".to_string(),
             });
         }
-        let entry = entry_res.map_err(|e| {
-            CoreError::Other(format!("failed traversing '{}': {e}", clean_dir.display()))
+        let entry = entry_res.map_err(|_| {
+            CoreError::Other("遍历残留目录失败，请检查权限或稍后重试".to_string())
         })?;
         let p = entry.path();
         if is_disallowed_reparse_point(p).unwrap_or(true) {
             return Err(CoreError::ProtectedTarget {
                 target: p.to_string_lossy().into_owned(),
-                reason: "disallowed reparse point encountered inside leftover directory"
-                    .to_string(),
+                reason: "残留目录内包含快捷链接或特殊系统映射，已安全跳过".to_string(),
             });
         }
         if is_protected_chat_database(p) {
             return Err(CoreError::ProtectedTarget {
                 target: p.to_string_lossy().into_owned(),
-                reason: "chat database encountered inside leftover directory".to_string(),
+                reason: "残留目录内包含受保护的聊天记录数据库，已安全跳过".to_string(),
             });
         }
         if is_protected_ai_model_weight(p) {
             return Err(CoreError::ProtectedTarget {
                 target: p.to_string_lossy().into_owned(),
-                reason: "AI model weight encountered inside leftover directory".to_string(),
+                reason: "残留目录内包含受保护的本地 AI 模型权重，已安全跳过".to_string(),
             });
         }
         if entry.file_type().is_file() {
@@ -2281,7 +2279,7 @@ fn remove_dir_safe_with_deleter(
     if let Some(bad) = blocked_reparse.into_inner() {
         return Err(CoreError::ProtectedTarget {
             target: bad.to_string_lossy().into_owned(),
-            reason: "disallowed reparse point encountered inside leftover directory".to_string(),
+            reason: "残留目录内包含快捷链接或特殊系统映射，已安全跳过".to_string(),
         });
     }
 
@@ -2294,11 +2292,10 @@ fn remove_dir_safe_with_deleter(
             match fs::remove_file(&p) {
                 Ok(()) => freed = freed.saturating_add(sz),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(CoreError::Other(format!(
-                        "failed deleting stale AF_UNIX socket '{}': {e}",
-                        p.display()
-                    )));
+                Err(_) => {
+                    return Err(CoreError::Other(
+                        "删除残留临时通信文件失败，请关闭相关程序后重试".to_string(),
+                    ));
                 }
             }
         } else {
@@ -2312,12 +2309,14 @@ fn remove_dir_safe_with_deleter(
         cancel.check()?;
         let paths: Vec<PathBuf> = chunk.iter().map(|(p, _)| p.clone()).collect();
         let results = session.delete_prevalidated_batch(&paths);
-        for ((p, sz), res) in chunk.iter().zip(results) {
+        for ((_, sz), res) in chunk.iter().zip(results) {
             if let Err(err) = res {
-                return Err(CoreError::Other(format!(
-                    "failed deleting leftover file '{}': {err}",
-                    p.display()
-                )));
+                let reason = if error_indicates_permission_denied(&err) {
+                    "权限不足，请以管理员身份运行后重试"
+                } else {
+                    "删除残留文件失败，文件可能正被占用或权限不足"
+                };
+                return Err(CoreError::Other(reason.to_string()));
             }
             freed = freed.saturating_add(*sz);
         }
@@ -2329,14 +2328,13 @@ fn remove_dir_safe_with_deleter(
         match fs::remove_dir(&d) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => dir_errors.push(format!("{}: {e}", d.display())),
+            Err(_) => dir_errors.push(d.display().to_string()),
         }
     }
     if !dir_errors.is_empty() {
         return Err(CoreError::Other(format!(
-            "failed removing {} leftover director(y/ies): {}",
-            dir_errors.len(),
-            dir_errors.join("; ")
+            "部分残留目录（{} 个）未能移除，可能正被占用或权限不足",
+            dir_errors.len()
         )));
     }
     Ok(freed)
@@ -2384,7 +2382,7 @@ fn is_protected_or_shared_leftover_dir(path: &Path, safety: &SafetyContext) -> O
     }
     if let Some(leaf) = path.file_name().and_then(|n| n.to_str()) {
         if is_shared_publisher_name(leaf) {
-            return Some("多软件共享的发布者根目录，后端已强制降级为低置信度");
+            return Some("该目录可能由多款软件共用，为防止误删已自动移至需手动确认项");
         }
     }
     None
@@ -2639,7 +2637,7 @@ pub fn clean_post_uninstall_leftovers_with_backup(
     if !eligible_regs.is_empty() {
         let backup_path = reg_backup_path.ok_or_else(|| CoreError::Snapshot {
             path: PathBuf::from("<missing_reg_backup_path>"),
-            reason: "registry leftover cleanup requires a .reg backup path".to_string(),
+            reason: "清理注册表残留前必须先创建备份".to_string(),
         })?;
         let reg_text = export_deep_leftover_reg_backup(&eligible_regs);
         if !reg_text.starts_with("Windows Registry Editor Version 5.00\r\n")
@@ -2647,25 +2645,25 @@ pub fn clean_post_uninstall_leftovers_with_backup(
         {
             return Err(CoreError::Snapshot {
                 path: backup_path.to_path_buf(),
-                reason: "generated leftover .reg backup content failed validation".to_string(),
+                reason: "生成的注册表备份内容校验失败".to_string(),
             });
         }
         let payload = encode_reg_backup_utf16le_bom(&reg_text);
         if payload.len() <= 2 {
             return Err(CoreError::Snapshot {
                 path: backup_path.to_path_buf(),
-                reason: "generated leftover .reg backup is empty".to_string(),
+                reason: "生成的注册表备份内容为空".to_string(),
             });
         }
         atomic_write_bytes(backup_path, &payload)?;
-        let meta = fs::metadata(backup_path).map_err(|e| CoreError::Snapshot {
+        let meta = fs::metadata(backup_path).map_err(|_| CoreError::Snapshot {
             path: backup_path.to_path_buf(),
-            reason: format!("failed verifying .reg backup: {e}"),
+            reason: "校验注册表备份文件失败，请重试".to_string(),
         })?;
         if meta.len() <= 2 {
             return Err(CoreError::Snapshot {
                 path: backup_path.to_path_buf(),
-                reason: "verified .reg backup is empty".to_string(),
+                reason: "生成的注册表备份文件为空".to_string(),
             });
         }
         written_backup = Some(backup_path.to_path_buf());

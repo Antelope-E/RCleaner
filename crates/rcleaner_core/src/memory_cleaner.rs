@@ -637,7 +637,13 @@ mod win_ffi {
     }
 
     pub fn format_ntstatus(status: i32) -> String {
-        format!("NTSTATUS 0x{:08X}", status as u32)
+        if is_permission_ntstatus(status) {
+            "需要以管理员身份运行才能执行深度内存清理".to_string()
+        } else if is_unsupported_info_class(status) {
+            "当前系统版本不支持此内存整理项".to_string()
+        } else {
+            "该内存区域暂不可整理，已跳过".to_string()
+        }
     }
 
     pub fn nt_set_memory_list_cmd(cmd: i32) -> i32 {
@@ -723,7 +729,7 @@ impl MemoryCleanerBackend for WindowsMemoryCleanerBackend {
             return Err(CoreError::Win32 {
                 api: "GlobalMemoryStatusEx",
                 code,
-                message: format!("failed to query physical memory status (Win32 {code})"),
+                message: "无法获取系统内存状态".to_string(),
             });
         }
         let total = status.ull_total_phys;
@@ -883,7 +889,12 @@ impl MemoryCleanerBackend for WindowsMemoryCleanerBackend {
                     if err != ERROR_ACCESS_DENIED {
                         all_denied = false;
                     }
-                    drive_errors.push(format!("{letter}: Win32 {err}"));
+                    let msg = if err == ERROR_ACCESS_DENIED {
+                        format!("{letter}: 盘需要以管理员身份运行才能刷新缓存")
+                    } else {
+                        format!("{letter}: 盘缓存暂不可刷新，已跳过")
+                    };
+                    drive_errors.push(msg);
                     continue;
                 }
                 let guard = HandleGuard(handle);
@@ -893,7 +904,12 @@ impl MemoryCleanerBackend for WindowsMemoryCleanerBackend {
                     if err != ERROR_ACCESS_DENIED {
                         all_denied = false;
                     }
-                    drive_errors.push(format!("{letter}: FlushFileBuffers Win32 {err}"));
+                    let msg = if err == ERROR_ACCESS_DENIED {
+                        format!("{letter}: 盘需要以管理员身份运行才能刷新缓存")
+                    } else {
+                        format!("{letter}: 盘缓存暂不可刷新，已跳过")
+                    };
+                    drive_errors.push(msg);
                 } else {
                     flushed_any = true;
                 }
@@ -906,16 +922,19 @@ impl MemoryCleanerBackend for WindowsMemoryCleanerBackend {
                 if !drive_errors.is_empty() {
                     tracker.failed_regions.push((
                         "modified_file_cache_partial".to_string(),
-                        drive_errors.join("; "),
+                        "部分磁盘缓存暂不可刷新，已跳过".to_string(),
                     ));
                 }
             } else if fixed_seen > 0 && !drive_errors.is_empty() {
-                if all_denied {
+                let reason = if all_denied {
                     tracker.permission_denied_count += 1;
-                }
+                    "需要以管理员身份运行才能刷新磁盘缓存"
+                } else {
+                    "部分磁盘缓存暂不可刷新，已跳过"
+                };
                 tracker
                     .failed_regions
-                    .push(("modified_file_cache".to_string(), drive_errors.join("; ")));
+                    .push(("modified_file_cache".to_string(), reason.to_string()));
             }
         }
 
@@ -930,16 +949,10 @@ impl MemoryCleanerBackend for WindowsMemoryCleanerBackend {
             && tracker.attempted_count > 0
             && tracker.permission_denied_count > 0
         {
-            let summary = tracker
-                .failed_regions
-                .iter()
-                .map(|(k, v)| format!("{k}: {v}"))
-                .collect::<Vec<_>>()
-                .join("; ");
             return Err(CoreError::Win32 {
                 api: "NtSetSystemInformation",
                 code: ERROR_ACCESS_DENIED,
-                message: format!("需要管理员权限才能执行内存深度清理（{summary}）"),
+                message: "需要以管理员身份运行才能执行深度内存清理".to_string(),
             });
         }
 

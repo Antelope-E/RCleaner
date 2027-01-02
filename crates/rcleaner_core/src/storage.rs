@@ -602,7 +602,7 @@ fn validate_purge_root(dir: &Path, env: &dyn EnvProvider) -> CoreResult<bool> {
             if is_meta_reparse_or_symlink(&meta) {
                 return Err(CoreError::ProtectedTarget {
                     target: raw.into_owned(),
-                    reason: "备份根目录是符号链接或重解析点".to_string(),
+                    reason: "备份根目录包含快捷链接或特殊系统映射，已安全跳过".to_string(),
                 });
             }
             if !meta.is_dir() {
@@ -614,7 +614,7 @@ fn validate_purge_root(dir: &Path, env: &dyn EnvProvider) -> CoreResult<bool> {
             if safety::has_disallowed_reparse_in_ancestor_chain(dir)? {
                 return Err(CoreError::ProtectedTarget {
                     target: raw.into_owned(),
-                    reason: "备份目录父级链路包含符号链接或目录联接，已拒绝清理".to_string(),
+                    reason: "备份目录路径包含快捷链接或特殊系统映射，已拒绝清理".to_string(),
                 });
             }
             Ok(true)
@@ -622,6 +622,21 @@ fn validate_purge_root(dir: &Path, env: &dyn EnvProvider) -> CoreResult<bool> {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(err) => Err(CoreError::Io(err)),
     }
+}
+
+fn describe_io_error_zh(err: &std::io::Error) -> String {
+    if is_io_permission_denied(err) {
+        "权限不足，请以管理员身份运行后重试"
+    } else if matches!(err.raw_os_error(), Some(32) | Some(33)) {
+        "文件正被其他程序占用，请关闭后重试"
+    } else if err.kind() == std::io::ErrorKind::NotFound
+        || matches!(err.raw_os_error(), Some(2) | Some(3))
+    {
+        "文件已不存在"
+    } else {
+        "操作失败，请稍后重试"
+    }
+    .to_string()
 }
 
 fn purge_dir_recursive(
@@ -644,7 +659,7 @@ fn purge_dir_recursive(
                     acc.permission_denied_hit = true;
                 }
                 acc.failed_paths
-                    .push((cur.to_string_lossy().into_owned(), err.to_string()));
+                    .push((cur.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
                 continue;
             }
         };
@@ -659,7 +674,7 @@ fn purge_dir_recursive(
                         acc.permission_denied_hit = true;
                     }
                     acc.failed_paths
-                        .push((cur.to_string_lossy().into_owned(), err.to_string()));
+                        .push((cur.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
                     continue;
                 }
             };
@@ -671,7 +686,7 @@ fn purge_dir_recursive(
                         acc.permission_denied_hit = true;
                     }
                     acc.failed_paths
-                        .push((p.to_string_lossy().into_owned(), err.to_string()));
+                        .push((p.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
                     continue;
                 }
             };
@@ -693,7 +708,7 @@ fn purge_dir_recursive(
                             acc.permission_denied_hit = true;
                         }
                         acc.failed_paths
-                            .push((p.to_string_lossy().into_owned(), err.to_string()));
+                            .push((p.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
                     }
                 }
             }
@@ -723,7 +738,7 @@ fn purge_search_db_backups_dir(
         Err(CoreError::Io(ref err)) if is_io_permission_denied(err) => {
             acc.permission_denied_hit = true;
             acc.failed_paths
-                .push((dir.to_string_lossy().into_owned(), err.to_string()));
+                .push((dir.to_string_lossy().into_owned(), describe_io_error_zh(err)));
             return Ok(());
         }
         Err(e) => return Err(e),
@@ -736,7 +751,7 @@ fn purge_search_db_backups_dir(
                 acc.permission_denied_hit = true;
             }
             acc.failed_paths
-                .push((dir.to_string_lossy().into_owned(), err.to_string()));
+                .push((dir.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
             return Ok(());
         }
     };
@@ -749,7 +764,7 @@ fn purge_search_db_backups_dir(
                     acc.permission_denied_hit = true;
                 }
                 acc.failed_paths
-                    .push((dir.to_string_lossy().into_owned(), err.to_string()));
+                    .push((dir.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
                 continue;
             }
         };
@@ -767,7 +782,7 @@ fn purge_search_db_backups_dir(
                     acc.permission_denied_hit = true;
                 }
                 acc.failed_paths
-                    .push((p.to_string_lossy().into_owned(), err.to_string()));
+                    .push((p.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
                 continue;
             }
         };
@@ -789,7 +804,7 @@ fn purge_search_db_backups_dir(
                     acc.permission_denied_hit = true;
                 }
                 acc.failed_paths
-                    .push((p.to_string_lossy().into_owned(), err.to_string()));
+                    .push((p.to_string_lossy().into_owned(), describe_io_error_zh(&err)));
             }
         }
     }

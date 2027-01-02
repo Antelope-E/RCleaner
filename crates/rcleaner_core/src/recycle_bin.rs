@@ -93,7 +93,7 @@ fn validate_recycle_bin_drive_root_with<F: Fn(&str) -> bool>(
         if !is_fixed(&normalized) {
             return Err(CoreError::UnsafePath {
                 path: raw.to_string(),
-                reason: "回收站目标卷必须是本地固定磁盘（DRIVE_FIXED）".to_string(),
+                reason: "回收站目标卷必须是本地固定硬盘".to_string(),
             });
         }
         return Ok(normalized);
@@ -162,10 +162,10 @@ where
                 };
                 f()
             })
-            .map_err(|e| CoreError::Other(format!("failed to spawn recycle_bin STA thread: {e}")))?;
+            .map_err(|_| CoreError::Other("启动回收站清理任务失败，请重试".to_string()))?;
         return handle
             .join()
-            .unwrap_or_else(|_| Err(CoreError::Other("recycle_bin STA worker panicked".to_string())));
+            .unwrap_or_else(|_| Err(CoreError::Other("清空回收站时发生异常，请重试".to_string())));
     }
     if hr != S_OK && hr != S_FALSE {
         return Err(CoreError::Com {
@@ -308,7 +308,7 @@ fn empty_recycle_bin_platform(drive_root: Option<String>) -> CoreResult<RecycleB
                 return Err(CoreError::Com {
                     api: "SHEmptyRecycleBinW",
                     hresult: hr as u32,
-                    message: format!("清空回收站失败（{target_root}，HRESULT 0x{:08X}）", hr as u32),
+                    message: format!("清空 {target_root} 回收站失败，请检查文件是否被占用"),
                 });
             }
         }
